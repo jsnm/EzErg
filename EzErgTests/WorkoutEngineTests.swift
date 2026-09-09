@@ -68,6 +68,57 @@ final class WorkoutEngineTests: XCTestCase {
     XCTAssertEqual(trainer.commands.last, "stop")
   }
 
+  func testPauseAtDurationBoundaryPreservesCompletedState() {
+    var clock = 0.0
+    let trainer = Trainer()
+    let engine = WorkoutEngine(trainerManager: trainer, now: { clock })
+    let template = WorkoutTemplate(name: "Short", blockSizeSeconds: 1, durationSeconds: 1, targetMode: .absoluteWatts, targets: [150])
+    XCTAssertTrue(engine.start(template: template, ftpWatts: 250, intensity: 1))
+
+    clock = 1
+    engine.pause()
+
+    XCTAssertEqual(engine.state, .completed)
+    XCTAssertEqual(trainer.commands.filter { $0 == "stop" }.count, 1)
+    XCTAssertFalse(trainer.commands.contains("pause"))
+  }
+
+  func testStopAtDurationBoundaryPreservesCompletedStateAndEmitsOnce() {
+    var clock = 0.0
+    let trainer = Trainer()
+    let engine = WorkoutEngine(trainerManager: trainer, now: { clock })
+    let template = WorkoutTemplate(name: "Short", blockSizeSeconds: 1, durationSeconds: 1, targetMode: .absoluteWatts, targets: [150])
+    var terminalEvents: [WorkoutEngine.TerminalEvent] = []
+    engine.onEnded = { event in
+      XCTAssertEqual(trainer.commands.last, "stop")
+      terminalEvents.append(event)
+    }
+    XCTAssertTrue(engine.start(template: template, ftpWatts: 250, intensity: 1))
+
+    clock = 1
+    engine.stop()
+    engine.stop()
+
+    XCTAssertEqual(engine.state, .completed)
+    XCTAssertEqual(terminalEvents.count, 1)
+    XCTAssertEqual(terminalEvents.first?.status, .completed)
+    XCTAssertEqual(terminalEvents.first?.endedAt, engine.endedAt)
+  }
+
+  func testSecondStartWhileActiveIsRejectedWithoutChangingRun() {
+    let trainer = Trainer()
+    let engine = WorkoutEngine(trainerManager: trainer)
+    let first = WorkoutTemplate(name: "First", durationSeconds: 30, targetMode: .absoluteWatts, targets: [150])
+    let second = WorkoutTemplate(name: "Second", durationSeconds: 30, targetMode: .absoluteWatts, targets: [250])
+    XCTAssertTrue(engine.start(template: first, ftpWatts: 250, intensity: 1))
+
+    XCTAssertFalse(engine.start(template: second, ftpWatts: 250, intensity: 1))
+
+    XCTAssertEqual(engine.activeTemplate?.id, first.id)
+    XCTAssertEqual(engine.currentTargetWatts, 150)
+    XCTAssertEqual(trainer.commands.filter { $0 == "start" }.count, 1)
+  }
+
   func testInvalidTemplateCannotStart() {
     let trainer = Trainer()
     let engine = WorkoutEngine(trainerManager: trainer)

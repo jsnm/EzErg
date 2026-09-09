@@ -14,7 +14,8 @@ final class WorkoutSessionCoordinator: ObservableObject {
 
   private let trainer: TrainerManager
   private var persistence: PersistenceManager?
-  private var stateSubscription: AnyCancellable?
+  private var lastTerminalEvent: WorkoutEngine.TerminalEvent?
+  private var persistedRunIDs = Set<UUID>()
   private var audioCuesEnabled = true
   private var cueKeys = Set<String>()
 
@@ -28,16 +29,17 @@ final class WorkoutSessionCoordinator: ObservableObject {
       heartRateProvider: { [weak health] in health?.currentHeartRate }
     )
     engine.onEvent = { [weak self] event in self?.handle(event) }
-    stateSubscription = engine.$state.dropFirst().sink { [weak self] state in
-      guard state == .completed || state == .stopped else { return }
-      self?.finalize(status: state == .completed ? .completed : .stopped)
-    }
+    engine.onEnded = { [weak self] event in self?.handle(event) }
   }
 
   func configure(context: ModelContext) { persistence = PersistenceManager(context: context) }
 
   @discardableResult
   func start(template: WorkoutTemplate, ftpWatts: Int, intensity: Double, audioCues: Bool) -> Bool {
+    guard engine.state != .running, engine.state != .paused else {
+      validationMessage = "A workout is already active."
+      return false
+    }
     if let message = template.validationMessage { validationMessage = message; return false }
     guard AppSettings.ftpRange.contains(ftpWatts) else { validationMessage = "FTP must be between 50 and 600 watts."; return false }
     guard trainer.isReady else { validationMessage = "Wait until the trainer is ready for ERG control."; return false }
@@ -49,11 +51,18 @@ final class WorkoutSessionCoordinator: ObservableObject {
     healthManager.requestAuthorization()
     healthManager.startMonitoring()
     UIApplication.shared.isIdleTimerDisabled = true
-    return engine.start(template: template, ftpWatts: ftpWatts, intensity: intensity)
+    guard engine.start(template: template, ftpWatts: ftpWatts, intensity: intensity) else {
+      healthManager.stopMonitoring()
+      UIApplication.shared.isIdleTimerDisabled = false
+      validationMessage = "The workout could not be started."
+      return false
+    }
+    return true
   }
 
   func retrySave() {
-    finalize(status: engine.state == .completed ? .completed : .stopped)
+    guard let lastTerminalEvent else { return }
+    finalize(event: lastTerminalEvent)
   }
 
   func handleScenePhase(_ phase: ScenePhase) {
@@ -63,34 +72,38 @@ final class WorkoutSessionCoordinator: ObservableObject {
 
   func stop() { engine.stop() }
 
-  private func finalize(status: SessionStatus) {
-    guard let template = activeTemplate, let startedAt = engine.startedAt, let persistence else {
+  private func finalize(event: WorkoutEngine.TerminalEvent) {
+    guard !persistedRunIDs.contains(event.runID) else { return }
+    guard let persistence else {
       UIApplication.shared.isIdleTimerDisabled = false
       return
     }
-    engine.refresh()
-    let copiedSamples = engine.samples
-    let activeSeconds = max(0, Int(engine.activeDuration.rounded()))
-    saveState.save(makeSession: {
+    let didSave = saveState.save(runID: event.runID, makeSession: {
       WorkoutSession(
-        templateId: template.id,
-        name: template.name,
-        startedAt: startedAt,
-        endedAt: engine.endedAt ?? Date(),
-        status: status,
-        ftpWatts: engine.startFtpWatts,
-        intensityMultiplier: engine.startIntensityMultiplier,
-        blockSizeSeconds: template.blockSizeSeconds,
-        durationSeconds: activeSeconds,
-        plannedDurationSeconds: template.durationSeconds,
-        targetMode: template.targetMode,
-        targets: template.targets,
-        summary: Self.buildSummary(from: copiedSamples),
-        samples: copiedSamples
+        templateId: event.templateID,
+        name: event.templateName,
+        startedAt: event.startedAt,
+        endedAt: event.endedAt,
+        status: event.status,
+        ftpWatts: event.ftpWatts,
+        intensityMultiplier: event.initialIntensityMultiplier,
+        blockSizeSeconds: event.blockSizeSeconds,
+        durationSeconds: event.activeDurationSeconds,
+        plannedDurationSeconds: event.plannedDurationSeconds,
+        targetMode: event.targetMode,
+        targets: event.targets,
+        summary: Self.buildSummary(from: event.samples),
+        samples: event.samples
       )
     }, persist: persistence.saveSession)
+    if didSave { persistedRunIDs.insert(event.runID) }
     healthManager.stopMonitoring()
     UIApplication.shared.isIdleTimerDisabled = false
+  }
+
+  private func handle(_ event: WorkoutEngine.TerminalEvent) {
+    lastTerminalEvent = event
+    finalize(event: event)
   }
 
   static func buildSummary(from samples: [WorkoutSample]) -> WorkoutSummary {

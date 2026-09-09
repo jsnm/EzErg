@@ -9,6 +9,7 @@ final class SessionSaveState: ObservableObject {
   @Published private(set) var errorMessage: String?
 
   var hasUnsavedSession: Bool { pendingSession != nil }
+  private var persistedRunIDs = Set<UUID>()
 
   @discardableResult
   func beginRun() -> Bool {
@@ -20,9 +21,11 @@ final class SessionSaveState: ObservableObject {
 
   @discardableResult
   func save(
+    runID: UUID? = nil,
     makeSession: () -> WorkoutSession,
     persist: (WorkoutSession) throws -> Void
   ) -> Bool {
+    if let runID, persistedRunIDs.contains(runID) { return true }
     guard !didSave else { return true }
     let session = pendingSession ?? makeSession()
     pendingSession = session
@@ -30,6 +33,7 @@ final class SessionSaveState: ObservableObject {
       try persist(session)
       pendingSession = nil
       didSave = true
+      if let runID { persistedRunIDs.insert(runID) }
       errorMessage = nil
       return true
     } catch {
