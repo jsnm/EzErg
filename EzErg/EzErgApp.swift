@@ -1,32 +1,39 @@
-//
-//  EzErgApp.swift
-//  EzErg
-//
-//  Created by Jason Morrow on 2026-01-18.
-//
-
 import SwiftUI
 import SwiftData
 
 @main
 struct EzErgApp: App {
-    var sharedModelContainer: ModelContainer = {
-        let schema = Schema([
-            Item.self,
-        ])
-        let modelConfiguration = ModelConfiguration(schema: schema, isStoredInMemoryOnly: false)
+  @StateObject private var storeLoader = StoreLoader()
 
-        do {
-            return try ModelContainer(for: schema, configurations: [modelConfiguration])
-        } catch {
-            fatalError("Could not create ModelContainer: \(error)")
+  var body: some Scene {
+    WindowGroup {
+      Group {
+        if let container = storeLoader.container {
+          AppRootView()
+            .modelContainer(container)
+        } else {
+          VStack(spacing: 16) {
+            Image(systemName: "externaldrive.badge.exclamationmark")
+              .font(.largeTitle)
+            Text("Unable to Open Saved Data")
+              .font(.title2.bold())
+            Text("Your saved files have been kept. Retry opening them, or close the app and try again later.")
+              .multilineTextAlignment(.center)
+            if let errorMessage = storeLoader.errorMessage {
+              Text(errorMessage)
+                .font(.footnote)
+                .foregroundStyle(.secondary)
+                .textSelection(.enabled)
+            }
+            Button("Retry") {
+              storeLoader.retry()
+            }
+            .buttonStyle(.borderedProminent)
+          }
+          .padding()
         }
-    }()
-
-    var body: some Scene {
-        WindowGroup {
-            ContentView()
-        }
-        .modelContainer(sharedModelContainer)
+      }
+      .task { storeLoader.retry() }
     }
+  }
 }

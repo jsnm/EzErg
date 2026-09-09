@@ -1,0 +1,77 @@
+import XCTest
+@testable import EzErg
+
+@MainActor
+final class WorkoutEngineTests: XCTestCase {
+  private final class Trainer: TrainerControlling {
+    var isReady = true
+    var commands: [String] = []
+    func startOrResumeWorkout() { commands.append("start") }
+    func pauseWorkout() { commands.append("pause") }
+    func stopWorkout() { commands.append("stop") }
+    func setTargetWatts(_ watts: Int) { commands.append("target:\(watts)") }
+  }
+
+  func testEffectiveTargetsAreRoundedAndBounded() {
+    XCTAssertEqual(WorkoutEngine.effectiveTargetWatts(targetValue: 0.8, mode: .percentFtp, ftpWatts: 250, intensityMultiplier: 1.1), 220)
+    XCTAssertEqual(WorkoutEngine.effectiveTargetWatts(targetValue: 200, mode: .absoluteWatts, ftpWatts: 250, intensityMultiplier: 0.9), 180)
+    XCTAssertEqual(WorkoutEngine.effectiveTargetWatts(targetValue: .infinity, mode: .absoluteWatts, ftpWatts: 250, intensityMultiplier: 1), 0)
+    XCTAssertEqual(WorkoutEngine.effectiveTargetWatts(targetValue: 9_000, mode: .absoluteWatts, ftpWatts: 250, intensityMultiplier: 1), 2_000)
+  }
+
+  func testDelayedWakeupUsesMonotonicElapsedTimeAndExactBoundary() {
+    var clock = 100.0
+    let trainer = Trainer()
+    let engine = WorkoutEngine(trainerManager: trainer, now: { clock })
+    let template = WorkoutTemplate(name: "Test", blockSizeSeconds: 30, durationSeconds: 60, targetMode: .percentFtp, targets: [0.5, 1])
+    XCTAssertTrue(engine.start(template: template, ftpWatts: 200, intensity: 1))
+    clock += 30.4
+    engine.refresh()
+    XCTAssertEqual(engine.elapsedSeconds, 30)
+    XCTAssertEqual(engine.currentBlockIndex, 1)
+    XCTAssertEqual(engine.currentTargetWatts, 200)
+    XCTAssertLessThanOrEqual(engine.samples.count, 2)
+  }
+
+  func testPauseResumeExcludesPausedTimeAndDoesNotSendPausedIntensity() {
+    var clock = 0.0
+    let trainer = Trainer()
+    let engine = WorkoutEngine(trainerManager: trainer, now: { clock })
+    let template = WorkoutTemplate(name: "Test", durationSeconds: 60, targetMode: .percentFtp, targets: [0.5, 0.5])
+    XCTAssertTrue(engine.start(template: template, ftpWatts: 200, intensity: 1))
+    clock = 10.25
+    engine.pause()
+    let count = trainer.commands.count
+    engine.updateIntensity(1.1)
+    XCTAssertEqual(trainer.commands.count, count)
+    clock = 90
+    engine.resume()
+    clock = 94.75
+    engine.refresh()
+    XCTAssertEqual(engine.elapsedSeconds, 15)
+    XCTAssertEqual(engine.currentTargetWatts, 110)
+  }
+
+  func testCompletionAndOverrideTrainerCommands() {
+    var clock = 0.0
+    let trainer = Trainer()
+    let engine = WorkoutEngine(trainerManager: trainer, now: { clock })
+    let template = WorkoutTemplate(name: "Short", blockSizeSeconds: 1, durationSeconds: 1, targetMode: .absoluteWatts, targets: [150])
+    XCTAssertTrue(engine.start(template: template, ftpWatts: 250, intensity: 1))
+    engine.setOverrideWatts(275)
+    XCTAssertEqual(engine.currentTargetWatts, 275)
+    engine.setOverrideWatts(nil)
+    XCTAssertEqual(engine.currentTargetWatts, 150)
+    clock = 1
+    engine.refresh()
+    XCTAssertEqual(engine.state, .completed)
+    XCTAssertEqual(trainer.commands.last, "stop")
+  }
+
+  func testInvalidTemplateCannotStart() {
+    let trainer = Trainer()
+    let engine = WorkoutEngine(trainerManager: trainer)
+    let template = WorkoutTemplate(name: "Bad", durationSeconds: 60, targetMode: .percentFtp, targets: [])
+    XCTAssertFalse(engine.start(template: template, ftpWatts: 250, intensity: 1))
+  }
+}

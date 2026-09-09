@@ -1,0 +1,6 @@
+.DerivedData/
+build/
+DerivedData/
+*.xcuserstate
+xcuserdata/
+*.xcresult

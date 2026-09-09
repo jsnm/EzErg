@@ -6,8 +6,43 @@
 	objectVersion = 77;
 	objects = {
 
+/* Begin PBXBuildFile section */
+		0DF10000000000000000000E /* EzErgWatch.app in Embed Watch Content */ = {isa = PBXBuildFile; fileRef = 0DF100000000000000000001 /* EzErgWatch.app */; settings = {ATTRIBUTES = (RemoveHeadersOnCopy, ); }; };
+/* End PBXBuildFile section */
+
+/* Begin PBXContainerItemProxy section */
+		0DF00000000000000000000A /* PBXContainerItemProxy */ = {
+			isa = PBXContainerItemProxy;
+			containerPortal = 0DE96EAC2F1D64FD00C5216B /* Project object */;
+			proxyType = 1;
+			remoteGlobalIDString = 0DE96EB32F1D64FD00C5216B;
+			remoteInfo = EzErg;
+		};
+		0DF10000000000000000000A /* PBXContainerItemProxy */ = {
+			isa = PBXContainerItemProxy;
+			containerPortal = 0DE96EAC2F1D64FD00C5216B /* Project object */;
+			proxyType = 1;
+			remoteGlobalIDString = 0DF100000000000000000003;
+			remoteInfo = EzErgWatch;
+		};
+/* End PBXContainerItemProxy section */
+
+/* Begin PBXCopyFilesBuildPhase section */
+		0DF10000000000000000000D /* Embed Watch Content */ = {
+			isa = PBXCopyFilesBuildPhase;
+			buildActionMask = 2147483647;
+			dstPath = "$(CONTENTS_FOLDER_PATH)/Watch";
+			dstSubfolderSpec = 16;
+			files = (0DF10000000000000000000E /* EzErgWatch.app in Embed Watch Content */, );
+			name = "Embed Watch Content";
+			runOnlyForDeploymentPostprocessing = 0;
+		};
+/* End PBXCopyFilesBuildPhase section */
+
 /* Begin PBXFileReference section */
 		0DE96EB42F1D64FD00C5216B /* EzErg.app */ = {isa = PBXFileReference; explicitFileType = wrapper.application; includeInIndex = 0; path = EzErg.app; sourceTree = BUILT_PRODUCTS_DIR; };
+		0DF000000000000000000001 /* EzErgTests.xctest */ = {isa = PBXFileReference; explicitFileType = wrapper.cfbundle; includeInIndex = 0; path = EzErgTests.xctest; sourceTree = BUILT_PRODUCTS_DIR; };
+		0DF100000000000000000001 /* EzErgWatch.app */ = {isa = PBXFileReference; explicitFileType = wrapper.application; includeInIndex = 0; path = EzErgWatch.app; sourceTree = BUILT_PRODUCTS_DIR; };
 /* End PBXFileReference section */
 
 /* Begin PBXFileSystemSynchronizedRootGroup section */
@@ -16,6 +51,12 @@
 			path = EzErg;
 			sourceTree = "<group>";
 		};
+		0DF000000000000000000002 /* EzErgTests */ = {
+			isa = PBXFileSystemSynchronizedRootGroup;
+			path = EzErgTests;
+			sourceTree = "<group>";
+		};
+		0DF100000000000000000002 /* EzErgWatch */ = {isa = PBXFileSystemSynchronizedRootGroup; path = EzErgWatch; sourceTree = "<group>"; };
 /* End PBXFileSystemSynchronizedRootGroup section */
 
 /* Begin PBXFrameworksBuildPhase section */
@@ -26,6 +67,14 @@
 			);
 			runOnlyForDeploymentPostprocessing = 0;
 		};
+		0DF000000000000000000005 /* Frameworks */ = {
+			isa = PBXFrameworksBuildPhase;
+			buildActionMask = 2147483647;
+			files = (
+			);
+			runOnlyForDeploymentPostprocessing = 0;
+		};
+		0DF100000000000000000005 /* Frameworks */ = {isa = PBXFrameworksBuildPhase; buildActionMask = 2147483647; files = (); runOnlyForDeploymentPostprocessing = 0; };
 /* End PBXFrameworksBuildPhase section */
 
 /* Begin PBXGroup section */
@@ -33,6 +82,8 @@
 			isa = PBXGroup;
 			children = (
 				0DE96EB62F1D64FD00C5216B /* EzErg */,
+				0DF000000000000000000002 /* EzErgTests */,
+				0DF100000000000000000002 /* EzErgWatch */,
 				0DE96EB52F1D64FD00C5216B /* Products */,
 			);
 			sourceTree = "<group>";
@@ -41,6 +92,8 @@
 			isa = PBXGroup;
 			children = (
 				0DE96EB42F1D64FD00C5216B /* EzErg.app */,
+				0DF000000000000000000001 /* EzErgTests.xctest */,
+				0DF100000000000000000001 /* EzErgWatch.app */,
 			);
 			name = Products;
 			sourceTree = "<group>";
@@ -55,11 +108,11 @@
 				0DE96EB02F1D64FD00C5216B /* Sources */,
 				0DE96EB12F1D64FD00C5216B /* Frameworks */,
 				0DE96EB22F1D64FD00C5216B /* Resources */,
+				0DF10000000000000000000D /* Embed Watch Content */,
 			);
 			buildRules = (
 			);
-			dependencies = (
-			);
+			dependencies = (0DF10000000000000000000B /* PBXTargetDependency */, );
 			fileSystemSynchronizedGroups = (
 				0DE96EB62F1D64FD00C5216B /* EzErg */,
 			);
@@ -68,6 +121,39 @@
 			);
 			productName = EzErg;
 			productReference = 0DE96EB42F1D64FD00C5216B /* EzErg.app */;
+			productType = "com.apple.product-type.application";
+		};
+		0DF000000000000000000003 /* EzErgTests */ = {
+			isa = PBXNativeTarget;
+			buildConfigurationList = 0DF000000000000000000007 /* Build configuration list for PBXNativeTarget "EzErgTests" */;
+			buildPhases = (
+				0DF000000000000000000004 /* Sources */,
+				0DF000000000000000000005 /* Frameworks */,
+				0DF000000000000000000006 /* Resources */,
+			);
+			buildRules = (
+			);
+			dependencies = (
+				0DF00000000000000000000B /* PBXTargetDependency */,
+			);
+			fileSystemSynchronizedGroups = (
+				0DF000000000000000000002 /* EzErgTests */,
+			);
+			name = EzErgTests;
+			productName = EzErgTests;
+			productReference = 0DF000000000000000000001 /* EzErgTests.xctest */;
+			productType = "com.apple.product-type.bundle.unit-test";
+		};
+		0DF100000000000000000003 /* EzErgWatch */ = {
+			isa = PBXNativeTarget;
+			buildConfigurationList = 0DF100000000000000000007 /* Build configuration list for PBXNativeTarget "EzErgWatch" */;
+			buildPhases = (0DF100000000000000000004 /* Sources */, 0DF100000000000000000005 /* Frameworks */, 0DF100000000000000000006 /* Resources */, );
+			buildRules = ();
+			dependencies = ();
+			fileSystemSynchronizedGroups = (0DF100000000000000000002 /* EzErgWatch */, );
+			name = EzErgWatch;
+			productName = EzErgWatch;
+			productReference = 0DF100000000000000000001 /* EzErgWatch.app */;
 			productType = "com.apple.product-type.application";
 		};
 /* End PBXNativeTarget section */
@@ -83,6 +169,11 @@
 					0DE96EB32F1D64FD00C5216B = {
 						CreatedOnToolsVersion = 26.2;
 					};
+					0DF000000000000000000003 = {
+						CreatedOnToolsVersion = 26.2;
+						TestTargetID = 0DE96EB32F1D64FD00C5216B;
+					};
+					0DF100000000000000000003 = { CreatedOnToolsVersion = 26.2; };
 				};
 			};
 			buildConfigurationList = 0DE96EAF2F1D64FD00C5216B /* Build configuration list for PBXProject "EzErg" */;
@@ -100,6 +191,8 @@
 			projectRoot = "";
 			targets = (
 				0DE96EB32F1D64FD00C5216B /* EzErg */,
+				0DF000000000000000000003 /* EzErgTests */,
+				0DF100000000000000000003 /* EzErgWatch */,
 			);
 		};
 /* End PBXProject section */
@@ -112,6 +205,14 @@
 			);
 			runOnlyForDeploymentPostprocessing = 0;
 		};
+		0DF000000000000000000006 /* Resources */ = {
+			isa = PBXResourcesBuildPhase;
+			buildActionMask = 2147483647;
+			files = (
+			);
+			runOnlyForDeploymentPostprocessing = 0;
+		};
+		0DF100000000000000000006 /* Resources */ = {isa = PBXResourcesBuildPhase; buildActionMask = 2147483647; files = (); runOnlyForDeploymentPostprocessing = 0; };
 /* End PBXResourcesBuildPhase section */
 
 /* Begin PBXSourcesBuildPhase section */
@@ -122,7 +223,24 @@
 			);
 			runOnlyForDeploymentPostprocessing = 0;
 		};
+		0DF000000000000000000004 /* Sources */ = {
+			isa = PBXSourcesBuildPhase;
+			buildActionMask = 2147483647;
+			files = (
+			);
+			runOnlyForDeploymentPostprocessing = 0;
+		};
+		0DF100000000000000000004 /* Sources */ = {isa = PBXSourcesBuildPhase; buildActionMask = 2147483647; files = (); runOnlyForDeploymentPostprocessing = 0; };
 /* End PBXSourcesBuildPhase section */
+
+/* Begin PBXTargetDependency section */
+		0DF00000000000000000000B /* PBXTargetDependency */ = {
+			isa = PBXTargetDependency;
+			target = 0DE96EB32F1D64FD00C5216B /* EzErg */;
+			targetProxy = 0DF00000000000000000000A /* PBXContainerItemProxy */;
+		};
+		0DF10000000000000000000B /* PBXTargetDependency */ = {isa = PBXTargetDependency; target = 0DF100000000000000000003 /* EzErgWatch */; targetProxy = 0DF10000000000000000000A /* PBXContainerItemProxy */; };
+/* End PBXTargetDependency section */
 
 /* Begin XCBuildConfiguration section */
 		0DE96EBF2F1D64FF00C5216B /* Debug */ = {
@@ -177,7 +295,7 @@
 				GCC_WARN_UNINITIALIZED_AUTOS = YES_AGGRESSIVE;
 				GCC_WARN_UNUSED_FUNCTION = YES;
 				GCC_WARN_UNUSED_VARIABLE = YES;
-				IPHONEOS_DEPLOYMENT_TARGET = 26.2;
+				IPHONEOS_DEPLOYMENT_TARGET = 18.6;
 				LOCALIZATION_PREFERS_STRING_CATALOGS = YES;
 				MTL_ENABLE_DEBUG_INFO = INCLUDE_SOURCE;
 				MTL_FAST_MATH = YES;
@@ -234,7 +352,7 @@
 				GCC_WARN_UNINITIALIZED_AUTOS = YES_AGGRESSIVE;
 				GCC_WARN_UNUSED_FUNCTION = YES;
 				GCC_WARN_UNUSED_VARIABLE = YES;
-				IPHONEOS_DEPLOYMENT_TARGET = 26.2;
+				IPHONEOS_DEPLOYMENT_TARGET = 18.6;
 				LOCALIZATION_PREFERS_STRING_CATALOGS = YES;
 				MTL_ENABLE_DEBUG_INFO = NO;
 				MTL_FAST_MATH = YES;
@@ -249,22 +367,31 @@
 			buildSettings = {
 				ASSETCATALOG_COMPILER_APPICON_NAME = AppIcon;
 				ASSETCATALOG_COMPILER_GLOBAL_ACCENT_COLOR_NAME = AccentColor;
+				CODE_SIGN_ENTITLEMENTS = EzErg/EzErg.entitlements;
+				CODE_SIGN_IDENTITY = "Apple Development";
 				CODE_SIGN_STYLE = Automatic;
-				CURRENT_PROJECT_VERSION = 1;
+				CURRENT_PROJECT_VERSION = 13;
+				DEVELOPMENT_TEAM = 48F79JLZW2;
 				ENABLE_PREVIEWS = YES;
 				GENERATE_INFOPLIST_FILE = YES;
+				INFOPLIST_KEY_LSApplicationCategoryType = "public.app-category.healthcare-fitness";
+				INFOPLIST_KEY_NSBluetoothAlwaysUsageDescription = "Connect to your trainer over Bluetooth.";
+				INFOPLIST_KEY_NSBluetoothWhileInUseUsageDescription = "Connect to your trainer over Bluetooth.";
+				INFOPLIST_KEY_NSHealthShareUsageDescription = "Read heart rate data from Apple Health during workouts.";
 				INFOPLIST_KEY_UIApplicationSceneManifest_Generation = YES;
 				INFOPLIST_KEY_UIApplicationSupportsIndirectInputEvents = YES;
 				INFOPLIST_KEY_UILaunchScreen_Generation = YES;
 				INFOPLIST_KEY_UISupportedInterfaceOrientations_iPad = "UIInterfaceOrientationPortrait UIInterfaceOrientationPortraitUpsideDown UIInterfaceOrientationLandscapeLeft UIInterfaceOrientationLandscapeRight";
 				INFOPLIST_KEY_UISupportedInterfaceOrientations_iPhone = "UIInterfaceOrientationPortrait UIInterfaceOrientationLandscapeLeft UIInterfaceOrientationLandscapeRight";
+				IPHONEOS_DEPLOYMENT_TARGET = 18.6;
 				LD_RUNPATH_SEARCH_PATHS = (
 					"$(inherited)",
 					"@executable_path/Frameworks",
 				);
-				MARKETING_VERSION = 1.0;
+				MARKETING_VERSION = 1.0.12;
 				PRODUCT_BUNDLE_IDENTIFIER = jsn.im.EzErg;
 				PRODUCT_NAME = "$(TARGET_NAME)";
+				PROVISIONING_PROFILE_SPECIFIER = "";
 				STRING_CATALOG_GENERATE_SYMBOLS = YES;
 				SWIFT_APPROACHABLE_CONCURRENCY = YES;
 				SWIFT_DEFAULT_ACTOR_ISOLATION = MainActor;
@@ -280,22 +407,31 @@
 			buildSettings = {
 				ASSETCATALOG_COMPILER_APPICON_NAME = AppIcon;
 				ASSETCATALOG_COMPILER_GLOBAL_ACCENT_COLOR_NAME = AccentColor;
+				CODE_SIGN_ENTITLEMENTS = EzErg/EzErg.entitlements;
+				CODE_SIGN_IDENTITY = "Apple Development";
 				CODE_SIGN_STYLE = Automatic;
-				CURRENT_PROJECT_VERSION = 1;
+				CURRENT_PROJECT_VERSION = 13;
+				DEVELOPMENT_TEAM = 48F79JLZW2;
 				ENABLE_PREVIEWS = YES;
 				GENERATE_INFOPLIST_FILE = YES;
+				INFOPLIST_KEY_LSApplicationCategoryType = "public.app-category.healthcare-fitness";
+				INFOPLIST_KEY_NSBluetoothAlwaysUsageDescription = "Connect to your trainer over Bluetooth.";
+				INFOPLIST_KEY_NSBluetoothWhileInUseUsageDescription = "Connect to your trainer over Bluetooth.";
+				INFOPLIST_KEY_NSHealthShareUsageDescription = "Read heart rate data from Apple Health during workouts.";
 				INFOPLIST_KEY_UIApplicationSceneManifest_Generation = YES;
 				INFOPLIST_KEY_UIApplicationSupportsIndirectInputEvents = YES;
 				INFOPLIST_KEY_UILaunchScreen_Generation = YES;
 				INFOPLIST_KEY_UISupportedInterfaceOrientations_iPad = "UIInterfaceOrientationPortrait UIInterfaceOrientationPortraitUpsideDown UIInterfaceOrientationLandscapeLeft UIInterfaceOrientationLandscapeRight";
 				INFOPLIST_KEY_UISupportedInterfaceOrientations_iPhone = "UIInterfaceOrientationPortrait UIInterfaceOrientationLandscapeLeft UIInterfaceOrientationLandscapeRight";
+				IPHONEOS_DEPLOYMENT_TARGET = 18.6;
 				LD_RUNPATH_SEARCH_PATHS = (
 					"$(inherited)",
 					"@executable_path/Frameworks",
 				);
-				MARKETING_VERSION = 1.0;
+				MARKETING_VERSION = 1.0.12;
 				PRODUCT_BUNDLE_IDENTIFIER = jsn.im.EzErg;
 				PRODUCT_NAME = "$(TARGET_NAME)";
+				PROVISIONING_PROFILE_SPECIFIER = "";
 				STRING_CATALOG_GENERATE_SYMBOLS = YES;
 				SWIFT_APPROACHABLE_CONCURRENCY = YES;
 				SWIFT_DEFAULT_ACTOR_ISOLATION = MainActor;
@@ -303,6 +439,101 @@
 				SWIFT_UPCOMING_FEATURE_MEMBER_IMPORT_VISIBILITY = YES;
 				SWIFT_VERSION = 5.0;
 				TARGETED_DEVICE_FAMILY = "1,2";
+			};
+			name = Release;
+		};
+		0DF000000000000000000008 /* Debug */ = {
+			isa = XCBuildConfiguration;
+			buildSettings = {
+				BUNDLE_LOADER = "$(TEST_HOST)";
+				CODE_SIGN_STYLE = Automatic;
+				CURRENT_PROJECT_VERSION = 13;
+				DEVELOPMENT_TEAM = 48F79JLZW2;
+				ENABLE_TESTABILITY = YES;
+				GENERATE_INFOPLIST_FILE = YES;
+				IPHONEOS_DEPLOYMENT_TARGET = 18.6;
+				LD_RUNPATH_SEARCH_PATHS = (
+					"$(inherited)",
+					"@executable_path/Frameworks",
+					"@loader_path/Frameworks",
+				);
+				MARKETING_VERSION = 1.0.12;
+				PRODUCT_BUNDLE_IDENTIFIER = jsn.im.EzErgTests;
+				PRODUCT_NAME = "$(TARGET_NAME)";
+				SWIFT_VERSION = 5.0;
+				TARGETED_DEVICE_FAMILY = "1,2";
+				TEST_HOST = "$(BUILT_PRODUCTS_DIR)/EzErg.app/EzErg";
+			};
+			name = Debug;
+		};
+		0DF000000000000000000009 /* Release */ = {
+			isa = XCBuildConfiguration;
+			buildSettings = {
+				BUNDLE_LOADER = "$(TEST_HOST)";
+				CODE_SIGN_STYLE = Automatic;
+				CURRENT_PROJECT_VERSION = 13;
+				DEVELOPMENT_TEAM = 48F79JLZW2;
+				GENERATE_INFOPLIST_FILE = YES;
+				IPHONEOS_DEPLOYMENT_TARGET = 18.6;
+				LD_RUNPATH_SEARCH_PATHS = (
+					"$(inherited)",
+					"@executable_path/Frameworks",
+					"@loader_path/Frameworks",
+				);
+				MARKETING_VERSION = 1.0.12;
+				PRODUCT_BUNDLE_IDENTIFIER = jsn.im.EzErgTests;
+				PRODUCT_NAME = "$(TARGET_NAME)";
+				SWIFT_VERSION = 5.0;
+				TARGETED_DEVICE_FAMILY = "1,2";
+				TEST_HOST = "$(BUILT_PRODUCTS_DIR)/EzErg.app/EzErg";
+			};
+			name = Release;
+		};
+		0DF100000000000000000008 /* Debug */ = {
+			isa = XCBuildConfiguration;
+			buildSettings = {
+				CODE_SIGN_ENTITLEMENTS = EzErgWatch/EzErgWatch.entitlements;
+				CODE_SIGN_STYLE = Automatic;
+				CURRENT_PROJECT_VERSION = 13;
+				DEVELOPMENT_TEAM = 48F79JLZW2;
+				GENERATE_INFOPLIST_FILE = YES;
+				INFOPLIST_KEY_NSHealthShareUsageDescription = "Read live heart rate during an indoor cycling workout.";
+				INFOPLIST_KEY_NSHealthUpdateUsageDescription = "Record an indoor cycling workout to provide live heart rate.";
+				INFOPLIST_KEY_WKCompanionAppBundleIdentifier = jsn.im.EzErg;
+				MARKETING_VERSION = 1.0.12;
+				PRODUCT_BUNDLE_IDENTIFIER = jsn.im.EzErg.watchkitapp;
+				PRODUCT_NAME = "$(TARGET_NAME)";
+				SDKROOT = watchos;
+				SKIP_INSTALL = YES;
+				LD_RUNPATH_SEARCH_PATHS = "$(inherited) @executable_path/Frameworks";
+				SWIFT_DEFAULT_ACTOR_ISOLATION = MainActor;
+				SWIFT_VERSION = 5.0;
+				TARGETED_DEVICE_FAMILY = 4;
+				WATCHOS_DEPLOYMENT_TARGET = 11.0;
+			};
+			name = Debug;
+		};
+		0DF100000000000000000009 /* Release */ = {
+			isa = XCBuildConfiguration;
+			buildSettings = {
+				CODE_SIGN_ENTITLEMENTS = EzErgWatch/EzErgWatch.entitlements;
+				CODE_SIGN_STYLE = Automatic;
+				CURRENT_PROJECT_VERSION = 13;
+				DEVELOPMENT_TEAM = 48F79JLZW2;
+				GENERATE_INFOPLIST_FILE = YES;
+				INFOPLIST_KEY_NSHealthShareUsageDescription = "Read live heart rate during an indoor cycling workout.";
+				INFOPLIST_KEY_NSHealthUpdateUsageDescription = "Record an indoor cycling workout to provide live heart rate.";
+				INFOPLIST_KEY_WKCompanionAppBundleIdentifier = jsn.im.EzErg;
+				MARKETING_VERSION = 1.0.12;
+				PRODUCT_BUNDLE_IDENTIFIER = jsn.im.EzErg.watchkitapp;
+				PRODUCT_NAME = "$(TARGET_NAME)";
+				SDKROOT = watchos;
+				SKIP_INSTALL = YES;
+				LD_RUNPATH_SEARCH_PATHS = "$(inherited) @executable_path/Frameworks";
+				SWIFT_DEFAULT_ACTOR_ISOLATION = MainActor;
+				SWIFT_VERSION = 5.0;
+				TARGETED_DEVICE_FAMILY = 4;
+				WATCHOS_DEPLOYMENT_TARGET = 11.0;
 			};
 			name = Release;
 		};
@@ -327,6 +558,16 @@
 			defaultConfigurationIsVisible = 0;
 			defaultConfigurationName = Release;
 		};
+		0DF000000000000000000007 /* Build configuration list for PBXNativeTarget "EzErgTests" */ = {
+			isa = XCConfigurationList;
+			buildConfigurations = (
+				0DF000000000000000000008 /* Debug */,
+				0DF000000000000000000009 /* Release */,
+			);
+			defaultConfigurationIsVisible = 0;
+			defaultConfigurationName = Release;
+		};
+		0DF100000000000000000007 /* Build configuration list for PBXNativeTarget "EzErgWatch" */ = {isa = XCConfigurationList; buildConfigurations = (0DF100000000000000000008 /* Debug */, 0DF100000000000000000009 /* Release */, ); defaultConfigurationIsVisible = 0; defaultConfigurationName = Release; };
 /* End XCConfigurationList section */
 	};
 	rootObject = 0DE96EAC2F1D64FD00C5216B /* Project object */;
