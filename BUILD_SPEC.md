@@ -17,7 +17,7 @@
 - Prefer command queue with debounce to avoid rapid successive writes.
 - Recovery strategy: on disconnect, attempt reconnect and resume workout state. Workout commands are sent only while the trainer is ready; otherwise the latest intent is kept and sent once control is granted.
 - A first connection, and each linked setup stage, has a 15-second limit. A reconnect waits for the trainer without a limit.
-- Result 0x05 (control not permitted) requests control again, up to three times per connection. Other refusals are warnings.
+- Result 0x05 (control not permitted) requests control again. After three recoveries with no accepted target, pause or stop, it is a connection problem with a Reconnect button. Other refusals are warnings.
 
 ### Sampling
 - Power sample cadence: 1 Hz (configurable up to 5 Hz if needed).
@@ -154,8 +154,8 @@
 - `RideCheckpointStore` keeps one JSON value copy of the active or unsaved ride in Application Support. The session's `id` is the run ID, so recovery saves it at most once. An unreadable checkpoint is set aside, not deleted.
 
 ## Watch commands
-- The phone opens the Watch app with `startWatchApp`. Start and stop are also sent as the application context, which the system delivers when the Watch is next available, and as a message when it is reachable.
-- The Watch ignores a stop sent before its current workout was requested, and never starts from a context.
+- The phone opens the Watch app with `startWatchApp`. It also sends the latest ride's start date and the last stop date, as the application context (kept until the Watch is available, newest only) and as a message when the Watch is reachable. Sending both dates means a new ride cannot hide a missed stop.
+- The Watch ends its workout when that ride is over, and ends then restarts it when a newer ride has begun. A context alone never starts a workout on an idle Watch, because it can be old. A workout started on the Watch after the last stop is left alone.
 
 ## Class deinitializers
 - The targets default to MainActor isolation, so the compiler gives each class a main-actor deinitializer. On iOS 18, the Swift runtime can abort ("pointer being freed was not allocated") when such an object is released outside a task.

@@ -101,6 +101,7 @@ struct HomeView: View {
         Text(connectionMessage)
           .font(.subheadline)
           .foregroundStyle(.secondary)
+        Spacer(minLength: 0)
       }
 
       ForEach(trainerManager.discoveredTrainers) { trainer in

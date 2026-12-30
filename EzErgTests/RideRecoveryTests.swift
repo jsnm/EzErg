@@ -92,6 +92,27 @@ final class RideRecoveryTests: XCTestCase {
     XCTAssertEqual(try ModelContext(container).fetchCount(FetchDescriptor<WorkoutSession>()), 1)
   }
 
+  func testRiderIsToldWhenRecoverySucceedsOnRetry() throws {
+    let store = RideCheckpointStore(url: fileURL)
+    store.save(try makeInterruptedRide(), waits: true)
+    let container = try makeContainer()
+    let context = container.mainContext
+    var shouldFail = true
+    let coordinator = WorkoutSessionCoordinator(trainer: TrainerManager(), checkpoints: store)
+    coordinator.configure(persistence: PersistenceManager(context: context, commit: {
+      if shouldFail { throw CocoaError(.fileWriteOutOfSpace) }
+      try context.save()
+    }))
+    XCTAssertThrowsError(try coordinator.recoverInterruptedRide())
+    XCTAssertNil(coordinator.recoveredWorkoutName)
+    XCTAssertNotNil(try store.load())
+    shouldFail = false
+    try coordinator.recoverInterruptedRide()
+    XCTAssertEqual(coordinator.recoveredWorkoutName, "Interrupted")
+    XCTAssertNil(try store.load())
+    XCTAssertEqual(try ModelContext(container).fetchCount(FetchDescriptor<WorkoutSession>()), 1)
+  }
+
   func testUnreadableCheckpointIsSetAsideNotDeleted() throws {
     try FileManager.default.createDirectory(at: folder, withIntermediateDirectories: true)
     try Data("not a ride".utf8).write(to: fileURL)

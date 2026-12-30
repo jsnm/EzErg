@@ -85,6 +85,49 @@ final class TrainerManagerTests: XCTestCase {
     XCTAssertNil(trainer.commandWarning)
   }
 
+  func testStopLostInADropoutIsSentAgain() {
+    var writes: [Data] = []
+    let trainer = makeReadyTrainer { writes.append($0) }
+    trainer.startOrResumeWorkout()
+    trainer.queue.handleResponse(Data([0x80, 0x07, 0x01]))
+    trainer.pauseWorkout()
+    trainer.stopWorkout()
+    // Only the pause is answered before the link drops.
+    trainer.queue.handleResponse(Data([0x80, 0x08, 0x01]))
+    trainer.queue.reset()
+    writes = []
+    grantControl(trainer)
+    XCTAssertEqual(writes, [Data([0x00]), Data([0x08, 0x01])])
+
+    trainer.queue.handleResponse(Data([0x80, 0x08, 0x01]))
+    writes = []
+    grantControl(trainer)
+    XCTAssertEqual(writes, [Data([0x00])])
+  }
+
+  func testRepeatedControlLossRecoversButRefusalInARowReportsAProblem() {
+    let trainer = makeReadyTrainer { _ in }
+    trainer.startOrResumeWorkout()
+    trainer.queue.handleResponse(Data([0x80, 0x07, 0x01]))
+    trainer.setTargetWatts(200)
+    func loseAndRegainControl() {
+      trainer.queue.handleResponse(Data([0x80, 0x05, 0x05]))
+      trainer.queue.handleResponse(Data([0x80, 0x00, 0x01]))
+      trainer.queue.handleResponse(Data([0x80, 0x07, 0x01]))
+    }
+    for _ in 0..<6 {
+      loseAndRegainControl()
+      trainer.queue.handleResponse(Data([0x80, 0x05, 0x01]))
+      XCTAssertTrue(trainer.isReady)
+      trainer.setTargetWatts(200)
+    }
+    for _ in 0..<3 { loseAndRegainControl() }
+    XCTAssertTrue(trainer.isReady)
+    trainer.queue.handleResponse(Data([0x80, 0x05, 0x05]))
+    XCTAssertEqual(trainer.connectionState, .error)
+    XCTAssertEqual(trainer.connectionState.workoutNotice?.canRetry, true)
+  }
+
   func testLostControlIsRequestedAgainAndTheTargetResent() {
     var writes: [Data] = []
     let trainer = makeReadyTrainer { writes.append($0) }

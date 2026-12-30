@@ -8,7 +8,7 @@ final class WatchAppDelegate: NSObject, WKApplicationDelegate {
   let workout = WatchWorkoutManager()
 
   /// The iPhone app started a workout and opened this app.
-  func handle(_ workoutConfiguration: HKWorkoutConfiguration) { workout.requestAndStart() }
+  func handle(_ workoutConfiguration: HKWorkoutConfiguration) { workout.phoneOpenedApp() }
 }
 
 @main

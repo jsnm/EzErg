@@ -2,7 +2,7 @@
 
 Outcome and scope: make EzErg submittable to the App Store. Stage reached: source preparation. No archive, upload, or submission has been made.
 
-Candidate: version 1.0.16 (17) for phone and Watch, branch `trainer-disconnect-notice`. Version 1.0.15 (16) was merged in PR #1. iPhone only, iOS 18.6+, watchOS 11+.
+Candidate: version 1.0.17 (18) for phone and Watch, branch `trainer-disconnect-notice`, PR #2. Version 1.0.15 (16) was merged in PR #1. iPhone only, iOS 18.6+, watchOS 11+.
 
 ## Changes in this candidate
 
@@ -19,6 +19,13 @@ Candidate: version 1.0.16 (17) for phone and Watch, branch `trainer-disconnect-n
 - Corrected a trainer parser test whose packet omitted the speed field that FTMS requires. The parser was right.
 - 1.0.16: a workout now shows a notice when the trainer disconnects, with reconnection status or a Reconnect button.
 - Removed the unused HealthKit background-delivery entitlement.
+- 1.0.17, from a code audit:
+  - Workout commands wait until the trainer is ready, so a target change during a dropout no longer blocks reconnection.
+  - A ride is checkpointed to disk and saved to History at the next launch if the app closed during it.
+  - The iPhone opens the Watch app at the start, and a stop reaches a Watch that was out of range.
+  - The rider chooses a trainer from a list. Connecting can be cancelled and has a time limit; Bluetooth permission problems are explained; a trainer the rider disconnected stays disconnected.
+  - A refused command is a warning, not a connection failure. Lost control is requested again.
+  - Cues play only when the target changes or the workout ends; opening a workout clears the previous ride; Stop asks first.
 
 ## Verification (2026-12-30, Xcode 27.3 / 27C47)
 
@@ -33,10 +40,16 @@ Candidate: version 1.0.16 (17) for phone and Watch, branch `trainer-disconnect-n
 | UI check on iOS 18.6 simulators, SE and 16 Pro Max | passed for Workout, History, workout detail, and Settings, using a temporary copy with sample data and a simulated trainer. A workout stayed open after the simulated trainer disconnected. VoiceOver and large text not checked. |
 | 1.0.16 (17): unsigned Release build; XCTest on iPhone SE, iOS 18.6 and iPhone 17e, iOS 26.5 | passed, 21 of 21 on each |
 | 1.0.16 (17): disconnect notice while reconnecting, failed, and restored | passed with a simulated trainer in a temporary copy, including large text on iPhone SE. A real H3 disconnect and the Reconnect button are pending. |
+| 1.0.17 (18): unsigned Release build, phone + Watch | passed |
+| 1.0.17 (18): XCTest on iPhone SE, iOS 18.6 and iPhone 17e, iOS 26.5 | passed, 34 of 34 on each |
+| 1.0.17 (18): trainer list, Bluetooth-denied card, refused-target warning, Stop confirmation | looked right on iPhone SE, iOS 18.6, in a temporary copy with a simulated trainer |
+| 1.0.17 (18): app force-closed during a ride, then reopened | the ride was recovered and announced, same setup |
 | Signed archive / validation | not run: only an Apple Development identity and no profiles on this Mac |
 | Physical iPhone, H3, and Watch checks | pending; see DEVICE_VALIDATION.md |
 
 Extra device checks for this candidate: Watch heart rate continues with the wrist down; stopping saves exactly one indoor cycling workout in Health; losing the trainer mid-workout keeps the workout screen open.
+
+Extra device checks for 1.0.17: choose the H3 from the list; unplug it across a target change, plug it back in, and confirm resistance returns; stop while it is unplugged and confirm it is released on return; starting a ride opens the Watch app; end a ride with the Watch out of range and confirm its workout ends when it returns; two quick rides save two workouts in Health.
 
 ## Draft App Store listing
 

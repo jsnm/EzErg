@@ -26,6 +26,7 @@ final class WorkoutSessionCoordinator: ObservableObject {
   private let checkpointInterval = 10
   private var lastCheckpointSecond: Int?
   private var mayHaveInterruptedRide = true
+  private var didRecoverySaveFail = false
 
   init(trainer: TrainerManager, checkpoints: RideCheckpointStore = RideCheckpointStore()) {
     self.trainer = trainer
@@ -42,17 +43,25 @@ final class WorkoutSessionCoordinator: ObservableObject {
     engine.onSample = { [weak self] second in self?.checkpointIfDue(at: second) }
   }
 
-  func configure(context: ModelContext) { persistence = PersistenceManager(context: context) }
+  func configure(context: ModelContext) { configure(persistence: PersistenceManager(context: context)) }
+  func configure(persistence: PersistenceManager) { self.persistence = persistence }
 
   /// Saves a ride that was under way, or not yet saved, when the app last closed. It ends as stopped; it never resumes.
   func recoverInterruptedRide() throws {
     guard mayHaveInterruptedRide, let persistence else { return }
     if let checkpoint = try checkpoints.load() {
-      let isNew = try persistence.saveSessionIfMissing(id: checkpoint.runID) { Self.makeSession(from: checkpoint.event) }
+      let isNew: Bool
+      do {
+        isNew = try persistence.saveSessionIfMissing(id: checkpoint.runID) { Self.makeSession(from: checkpoint.event) }
+      } catch {
+        didRecoverySaveFail = true
+        throw error
+      }
       checkpoints.clear()
       // The Watch may still be recording the ride this app never got to stop.
       healthManager.stopMonitoring()
-      if isNew { recoveredWorkoutName = checkpoint.templateName }
+      // After a failed attempt the ride is already pending in the store, so it no longer counts as new.
+      if isNew || didRecoverySaveFail { recoveredWorkoutName = checkpoint.templateName }
     }
     mayHaveInterruptedRide = false
   }

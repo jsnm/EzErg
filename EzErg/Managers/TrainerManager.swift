@@ -182,8 +182,8 @@ final class TrainerManager: NSObject, ObservableObject, TrainerControlling {
   private enum WorkoutControlState { case stopped, running, paused }
   private var workoutControlState: WorkoutControlState = .stopped
   private var desiredTargetWatts: Int?
-  /// A pause or stop the trainer has not received because it was not ready.
-  private var hasUnsentPauseOrStop = false
+  /// A pause or stop was requested and the trainer has not answered it yet. Sent again whenever control returns.
+  private var hasUnconfirmedPauseOrStop = false
   let queue = FTMSControlQueue()
 
   private let ftmsServiceUUID = CBUUID(string: "1826")
@@ -198,7 +198,7 @@ final class TrainerManager: NSObject, ObservableObject, TrainerControlling {
       guard let self else { return }
       if self.connectionState == .acquiringControl { self.abandonAttempt(message) } else { self.fail(message) }
     }
-    queue.onAccepted = { [weak self] command in if command.isTarget { self?.commandWarning = nil } }
+    queue.onAccepted = { [weak self] command in self?.handleAcceptance(of: command) }
     queue.onRejected = { [weak self] command, result in self?.handleRejection(of: command, result: result) }
     queue.onControlAcquired = { [weak self] in self?.controlAcquired() }
     centralManager = CBCentralManager(delegate: self, queue: nil)
@@ -236,7 +236,7 @@ final class TrainerManager: NSObject, ObservableObject, TrainerControlling {
   func connect(to trainer: DiscoveredTrainer) {
     guard centralManager.state == .poweredOn, let peripheral = discoveredPeripherals[trainer.id] else { return }
     hasBeenReady = false
-    hasUnsentPauseOrStop = false
+    hasUnconfirmedPauseOrStop = false
     reconnectAttempts = 0
     connectionState = .connecting
     connect(peripheral: peripheral, name: trainer.name)
@@ -268,7 +268,7 @@ final class TrainerManager: NSObject, ObservableObject, TrainerControlling {
   func disconnect() {
     intendedPeripheralID = nil
     hasBeenReady = false
-    hasUnsentPauseOrStop = false
+    hasUnconfirmedPauseOrStop = false
     errorMessage = nil
     stopScan()
     if let peripheral = connectedPeripheral { centralManager.cancelPeripheralConnection(peripheral) }
@@ -281,7 +281,7 @@ final class TrainerManager: NSObject, ObservableObject, TrainerControlling {
 
   func startOrResumeWorkout() {
     workoutControlState = .running
-    hasUnsentPauseOrStop = false
+    hasUnconfirmedPauseOrStop = false
     commandWarning = nil
     if isReady { queue.enqueue(opcode: 0x07) }
   }
@@ -299,9 +299,11 @@ final class TrainerManager: NSObject, ObservableObject, TrainerControlling {
   }
 
   private func sendPauseOrStop() {
-    hasUnsentPauseOrStop = !isReady
-    if isReady { queue.enqueue(opcode: 0x08, parameters: [workoutControlState == .paused ? 0x02 : 0x01]) }
+    hasUnconfirmedPauseOrStop = true
+    if isReady { queue.enqueue(opcode: 0x08, parameters: [pauseOrStopParameter]) }
   }
+
+  private var pauseOrStopParameter: UInt8 { workoutControlState == .paused ? 0x02 : 0x01 }
 
   func setTargetWatts(_ watts: Int) {
     let watts = min(max(watts, 0), WorkoutTemplate.maximumTargetWatts)
@@ -318,20 +320,35 @@ final class TrainerManager: NSObject, ObservableObject, TrainerControlling {
     if workoutControlState == .running {
       queue.enqueue(opcode: 0x07)
       if let desiredTargetWatts { enqueueTarget(desiredTargetWatts) }
-    } else if hasUnsentPauseOrStop {
+    } else if hasUnconfirmedPauseOrStop {
       sendPauseOrStop()
     }
   }
 
+  private func handleAcceptance(of command: FTMSControlQueue.Command) {
+    if command.isTarget { commandWarning = nil }
+    // Only these prove the trainer is following the ride again; start can succeed while targets are still refused.
+    if command.isTarget || command.opcode == 0x08 { controlRecoveries = 0 }
+    confirmPauseOrStop(command)
+  }
+
+  private func confirmPauseOrStop(_ command: FTMSControlQueue.Command) {
+    if command.payload == Data([0x08, pauseOrStopParameter]) { hasUnconfirmedPauseOrStop = false }
+  }
+
   private func handleRejection(of command: FTMSControlQueue.Command, result: UInt8) {
     // 0x05 is "control not permitted": ask for control again, then controlAcquired() resends the current intent.
-    if result == 0x05, controlRecoveries < 3 {
-      controlRecoveries += 1
-      hasUnsentPauseOrStop = workoutControlState != .running
+    if result == 0x05 {
       queue.reset()
+      guard controlRecoveries < 3 else {
+        fail("The trainer is not accepting control. Another app or device may be using it.")
+        return
+      }
+      controlRecoveries += 1
       queue.enqueue(opcode: 0x00)
       return
     }
+    confirmPauseOrStop(command)
     if command.isTarget, command.payload.count >= 3 {
       let watts = Int(command.payload[1]) | Int(command.payload[2]) << 8
       commandWarning = "The trainer did not accept \(watts) watts. It may be outside the trainer's range."
