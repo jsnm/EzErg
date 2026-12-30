@@ -22,6 +22,8 @@ final class HealthManager: NSObject, ObservableObject {
   private var monitoringGeneration = 0
   private var isMonitoringWanted = false
   private let freshnessInterval: TimeInterval = 8
+  /// Waiting for WatchConnectivity to activate.
+  private var unsentWatchCommand: [String: Any]?
 
   override init() {
     super.init()
@@ -67,6 +69,7 @@ final class HealthManager: NSObject, ObservableObject {
       }
     }
     sendWatchCommand("start")
+    launchWatchApp()
   }
 
   func stopMonitoring() {
@@ -80,10 +83,36 @@ final class HealthManager: NSObject, ObservableObject {
     sourceLabel = "No live heart rate"
   }
 
+  /// Opens the Watch app, which starts its workout from the configuration. Heart rate is optional, so failure is ignored.
+  private func launchWatchApp() {
+    let configuration = HKWorkoutConfiguration()
+    configuration.activityType = .cycling
+    configuration.locationType = .indoor
+    healthStore.startWatchApp(with: configuration) { [weak self] _, _ in
+      // The ride may have ended while the Watch app was opening.
+      guard let manager = self else { return }
+      Task { @MainActor in
+        guard !manager.isMonitoringWanted else { return }
+        manager.sendWatchCommand("stop")
+      }
+    }
+  }
+
   private func sendWatchCommand(_ command: String) {
+    guard WCSession.isSupported() else { return }
+    unsentWatchCommand = ["workout": command, "date": Date().timeIntervalSince1970]
+    deliverWatchCommand()
+  }
+
+  /// The application context is kept by the system and delivered when the Watch is back in range, so a stop is
+  /// never lost. The message is the same command, sooner, when the Watch is reachable now.
+  private func deliverWatchCommand() {
     let session = WCSession.default
-    guard session.activationState == .activated, session.isReachable else { return }
-    session.sendMessage(["workout": command], replyHandler: nil)
+    guard let command = unsentWatchCommand, session.activationState == .activated else { return }
+    unsentWatchCommand = nil
+    guard session.isPaired, session.isWatchAppInstalled else { return }
+    try? session.updateApplicationContext(command)
+    if session.isReachable { session.sendMessage(command, replyHandler: nil) }
   }
 
   private func fetchLatestHeartRate(generation: Int) {
@@ -124,7 +153,9 @@ final class HealthManager: NSObject, ObservableObject {
 }
 
 extension HealthManager: WCSessionDelegate {
-  nonisolated func session(_ session: WCSession, activationDidCompleteWith activationState: WCSessionActivationState, error: Error?) {}
+  nonisolated func session(_ session: WCSession, activationDidCompleteWith activationState: WCSessionActivationState, error: Error?) {
+    Task { @MainActor [weak self] in self?.deliverWatchCommand() }
+  }
   nonisolated func sessionDidBecomeInactive(_ session: WCSession) {}
   nonisolated func sessionDidDeactivate(_ session: WCSession) { session.activate() }
 

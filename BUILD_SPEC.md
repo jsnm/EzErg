@@ -15,7 +15,9 @@
 - Use FTMS to control ERG mode and target wattage.
 - Maintain a single TrainerManager that owns scan/connect/control.
 - Prefer command queue with debounce to avoid rapid successive writes.
-- Recovery strategy: on disconnect, attempt reconnect and resume workout state.
+- Recovery strategy: on disconnect, attempt reconnect and resume workout state. Workout commands are sent only while the trainer is ready; otherwise the latest intent is kept and sent once control is granted.
+- A first connection, and each linked setup stage, has a 15-second limit. A reconnect waits for the trainer without a limit.
+- Result 0x05 (control not permitted) requests control again, up to three times per connection. Other refusals are warnings.
 
 ### Sampling
 - Power sample cadence: 1 Hz (configurable up to 5 Hz if needed).
@@ -148,7 +150,12 @@
 ## Persistence failure handling
 - Explicit persistence reads/writes propagate errors; initialization and save screens show retryable failures.
 - Failed workout saves retain the same in-memory snapshot for retry and prevent starting another run or leaving through Back until saved. Each new run resets save completion.
-- Failed Builder saves retain the submitted template and lock editing until retry succeeds. Unsaved snapshots are not durable across process termination; session ownership and recovery remain follow-up work.
+- Failed Builder saves retain the submitted template and lock editing until retry succeeds. Unsaved Builder snapshots are not durable across process termination.
+- `RideCheckpointStore` keeps one JSON value copy of the active or unsaved ride in Application Support. The session's `id` is the run ID, so recovery saves it at most once. An unreadable checkpoint is set aside, not deleted.
+
+## Watch commands
+- The phone opens the Watch app with `startWatchApp`. Start and stop are also sent as the application context, which the system delivers when the Watch is next available, and as a message when it is reachable.
+- The Watch ignores a stop sent before its current workout was requested, and never starts from a context.
 
 ## Class deinitializers
 - The targets default to MainActor isolation, so the compiler gives each class a main-actor deinitializer. On iOS 18, the Swift runtime can abort ("pointer being freed was not allocated") when such an object is released outside a task.

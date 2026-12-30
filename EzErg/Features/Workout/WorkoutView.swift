@@ -12,6 +12,8 @@ struct WorkoutView: View {
   @ObservedObject private var sessionSave: SessionSaveState
   @State private var isIntensityPopoverPresented = false
   @State private var isEndWorkoutConfirmationPresented = false
+  /// Back leaves the screen after ending the workout; Stop stays to show the result.
+  @State private var leavesAfterEnding = false
   @State private var isOverridePresented = false
   @State private var overrideWatts = 200
 
@@ -35,6 +37,13 @@ struct WorkoutView: View {
   var body: some View {
     ScrollView {
       VStack(spacing: 14) {
+        if isWorkoutActive, let warning = trainerManager.commandWarning {
+          Label(warning, systemImage: "exclamationmark.triangle.fill")
+            .font(.footnote)
+            .frame(maxWidth: .infinity, alignment: .leading)
+            .ezCard()
+        }
+
         heroCard
 
         TargetProfileGraph(
@@ -96,7 +105,7 @@ struct WorkoutView: View {
       titleVisibility: .visible
     ) {
       Button("End Workout", role: .destructive) {
-        endWorkoutAndDismiss()
+        endWorkout()
       }
       Button("Keep Going", role: .cancel) {}
     } message: {
@@ -290,7 +299,8 @@ struct WorkoutView: View {
         .disabled(engine.state == .idle || engine.state == .completed || engine.state == .stopped)
 
         Button("Stop") {
-          engine.stop()
+          leavesAfterEnding = false
+          isEndWorkoutConfirmationPresented = true
         }
         .buttonStyle(.bordered)
         .tint(.red)
@@ -350,17 +360,18 @@ struct WorkoutView: View {
 
   private func handleBackTapped() {
     if isWorkoutActive {
+      leavesAfterEnding = true
       isEndWorkoutConfirmationPresented = true
     } else if !sessionSave.hasUnsavedSession {
       dismiss()
     }
   }
 
-  private func endWorkoutAndDismiss() {
+  private func endWorkout() {
     if isWorkoutActive {
       coordinator.stop()
     }
-    if !sessionSave.hasUnsavedSession { dismiss() }
+    if leavesAfterEnding, !sessionSave.hasUnsavedSession { dismiss() }
   }
 
 }

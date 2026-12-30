@@ -3,6 +3,7 @@ import SwiftUI
 
 struct HomeView: View {
   @Environment(\.modelContext) private var modelContext
+  @Environment(\.openURL) private var openURL
   @Query(sort: \WorkoutTemplate.createdAt) private var templates: [WorkoutTemplate]
   @Query private var settings: [AppSettings]
   @State private var isConnectionDetailsPresented = false
@@ -95,17 +96,32 @@ struct HomeView: View {
 
   private var connectionCard: some View {
     VStack(alignment: .leading, spacing: 12) {
-      Text("Connect your trainer to start a workout.")
-        .font(.subheadline)
-        .foregroundStyle(.secondary)
-
-      Button(connectButtonTitle) {
-        if trainerManager.connectionState == .scanning { trainerManager.stopScan() }
-        else { trainerManager.startScan() }
+      HStack(spacing: 10) {
+        if isBusy { ProgressView() }
+        Text(connectionMessage)
+          .font(.subheadline)
+          .foregroundStyle(.secondary)
       }
-      .buttonStyle(.borderedProminent)
-      .tint(EzTheme.accent)
-      .disabled([.connecting, .discovering, .acquiringControl, .reconnecting].contains(trainerManager.connectionState))
+
+      ForEach(trainerManager.discoveredTrainers) { trainer in
+        Button { trainerManager.connect(to: trainer) } label: {
+          HStack {
+            Text(trainer.name).foregroundStyle(.primary)
+            Spacer()
+            Text("Connect").foregroundStyle(EzTheme.accent)
+          }
+          .padding(12)
+          .frame(minHeight: 44)
+          .background(Color.primary.opacity(0.04), in: RoundedRectangle(cornerRadius: 12, style: .continuous))
+          .contentShape(Rectangle())
+        }
+        .buttonStyle(.plain)
+      }
+
+      Button(connectButtonTitle) { connectButtonTapped() }
+        .buttonStyle(.borderedProminent)
+        .tint(EzTheme.accent)
+        .disabled([.poweredOff, .unsupported].contains(trainerManager.connectionState))
       if let error = trainerManager.errorMessage {
         Text(error).font(.footnote).foregroundStyle(.red)
       }
@@ -145,7 +161,10 @@ struct HomeView: View {
         VStack(spacing: 8) {
           ForEach(templates) { template in
             HStack {
-              Button { selectedTemplate = template } label: {
+              Button {
+                sessionCoordinator.prepareForNewRun()
+                selectedTemplate = template
+              } label: {
               HStack {
                 VStack(alignment: .leading, spacing: 3) {
                   Text(template.name)
@@ -187,24 +206,53 @@ struct HomeView: View {
     trainerManager.connectionState == .ready
   }
 
+  private var isConnecting: Bool {
+    [.connecting, .discovering, .acquiringControl, .reconnecting].contains(trainerManager.connectionState)
+  }
+
+  private var isBusy: Bool { isConnecting || trainerManager.connectionState == .scanning }
+
+  private var connectionMessage: String {
+    let name = trainerManager.connectedName ?? "your trainer"
+    switch trainerManager.connectionState {
+    case .scanning:
+      return trainerManager.discoveredTrainers.isEmpty ? "Looking for trainers…" : "Choose your trainer."
+    case .connecting, .discovering, .acquiringControl:
+      return "Connecting to \(name)…"
+    case .reconnecting:
+      return "Reconnecting to \(name)…"
+    case .unauthorized:
+      return "EzErg needs Bluetooth to connect to your trainer. Allow it in Settings."
+    case .poweredOff:
+      return "Bluetooth is off. Turn it on to connect your trainer."
+    case .unsupported:
+      return "Bluetooth is unavailable on this device."
+    default:
+      return trainerManager.discoveredTrainers.isEmpty ? "Connect your trainer to start a workout." : "Choose your trainer."
+    }
+  }
+
   private var connectButtonTitle: String {
+    if isConnecting { return "Cancel" }
     switch trainerManager.connectionState {
     case .scanning:
       return "Cancel Scan"
-    case .connecting:
-      return "Connecting..."
-    case .discovering:
-      return "Discovering..."
-    case .acquiringControl:
-      return "Acquiring Control..."
-    case .reconnecting:
-      return "Reconnecting..."
-    case .error:
-      return "Retry Connection"
-    case .poweredOff:
-      return "Bluetooth Off"
+    case .unauthorized:
+      return "Open Settings"
     default:
-      return "Connect Device"
+      return trainerManager.discoveredTrainers.isEmpty && trainerManager.connectionState != .error ? "Find Trainers" : "Scan Again"
+    }
+  }
+
+  private func connectButtonTapped() {
+    if isConnecting { trainerManager.disconnect(); return }
+    switch trainerManager.connectionState {
+    case .scanning:
+      trainerManager.stopScan()
+    case .unauthorized:
+      if let url = URL(string: UIApplication.openSettingsURLString) { openURL(url) }
+    default:
+      trainerManager.startScan()
     }
   }
 

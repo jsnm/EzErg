@@ -119,6 +119,42 @@ final class WorkoutEngineTests: XCTestCase {
     XCTAssertEqual(trainer.commands.filter { $0 == "start" }.count, 1)
   }
 
+  func testCuesOnlyWhenEffortChangesOrWorkoutEnds() {
+    var clock = 0.0
+    var countdowns: [Int] = []
+    var blocks: [Int] = []
+    let engine = WorkoutEngine(now: { clock })
+    engine.onEvent = { event in
+      if case .countdown = event { countdowns.append(engine.elapsedSeconds) }
+      if case .blockChanged(let index) = event { blocks.append(index) }
+    }
+    let template = WorkoutTemplate(name: "Test", durationSeconds: 120, targetMode: .percentFtp, targets: [0.5, 0.5, 1, 1])
+    XCTAssertTrue(engine.start(template: template, ftpWatts: 200, intensity: 1))
+    for second in 1...120 { clock = Double(second); engine.refresh() }
+    XCTAssertEqual(countdowns, [57, 58, 59, 117, 118, 119])
+    XCTAssertEqual(blocks, [0, 2])
+  }
+
+  func testResetClearsFinishedRunButNotActiveRun() {
+    var clock = 0.0
+    let engine = WorkoutEngine(now: { clock })
+    let template = WorkoutTemplate(name: "Test", durationSeconds: 30, targetMode: .absoluteWatts, targets: [150])
+    XCTAssertTrue(engine.start(template: template, ftpWatts: 200, intensity: 1))
+    clock = 5
+    engine.refresh()
+    engine.reset()
+    XCTAssertEqual(engine.state, .running)
+    XCTAssertEqual(engine.elapsedSeconds, 5)
+    engine.stop()
+    engine.reset()
+    XCTAssertEqual(engine.state, .idle)
+    XCTAssertEqual(engine.elapsedSeconds, 0)
+    XCTAssertTrue(engine.samples.isEmpty)
+    XCTAssertNil(engine.startedAt)
+    XCTAssertTrue(engine.start(template: template, ftpWatts: 200, intensity: 1))
+    engine.stop()
+  }
+
   func testInvalidTemplateCannotStart() {
     let trainer = Trainer()
     let engine = WorkoutEngine(trainerManager: trainer)
