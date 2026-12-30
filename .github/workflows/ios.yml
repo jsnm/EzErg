@@ -5,10 +5,29 @@ on:
   push:
     branches: [main]
 
+permissions:
+  contents: read
+
 jobs:
   test:
-    runs-on: macos-26
+    name: ${{ matrix.device }}, iOS ${{ matrix.os }}
+    runs-on: ${{ matrix.runner }}
+    timeout-minutes: 45
+    strategy:
+      fail-fast: false
+      # Oldest supported iOS, the previous release, and the current one, on small, large, and folding screens.
+      # Simulators must exist on the runner image: https://github.com/actions/runner-images
+      matrix:
+        include:
+          - { runner: macos-15, xcode: "26.3", os: "18.6", device: "iPhone SE (3rd generation)" }
+          - { runner: macos-15, xcode: "26.3", os: "18.6", device: "iPhone 16 Pro Max" }
+          - { runner: macos-26, xcode: "26.6", os: "26.5", device: "iPhone 17e" }
+          - { runner: macos-26, xcode: "26.6", os: "26.5", device: "iPhone 17 Pro Max" }
+          - { runner: xcode-27, xcode: "27.2", os: "27.2", device: "iPhone 18 Pro" }
+          - { runner: xcode-27, xcode: "27.2", os: "27.2", device: "iPhone Duo" }
+    env:
+      DEVELOPER_DIR: /Applications/Xcode_${{ matrix.xcode }}.app/Contents/Developer
     steps:
-      - uses: actions/checkout@v4
+      - uses: actions/checkout@v7
       - name: Run unit tests
-        run: xcodebuild -scheme EzErg -destination 'platform=iOS Simulator,name=iPhone 17 Pro,OS=26.5' CODE_SIGNING_ALLOWED=NO test
+        run: xcodebuild -scheme EzErg -destination 'platform=iOS Simulator,name=${{ matrix.device }},OS=${{ matrix.os }}' CODE_SIGNING_ALLOWED=NO test
