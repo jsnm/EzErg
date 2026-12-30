@@ -3,6 +3,8 @@ import SwiftData
 
 @MainActor
 final class PersistenceManager {
+  nonisolated deinit {} // See BUILD_SPEC.md, "Class deinitializers".
+
   private let context: ModelContext
   private let commit: () throws -> Void
   private let fetchTemplatesOverride: (() throws -> [WorkoutTemplate])?

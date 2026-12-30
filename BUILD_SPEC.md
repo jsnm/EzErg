@@ -149,3 +149,7 @@
 - Explicit persistence reads/writes propagate errors; initialization and save screens show retryable failures.
 - Failed workout saves retain the same in-memory snapshot for retry and prevent starting another run or leaving through Back until saved. Each new run resets save completion.
 - Failed Builder saves retain the submitted template and lock editing until retry succeeds. Unsaved snapshots are not durable across process termination; session ownership and recovery remain follow-up work.
+
+## Class deinitializers
+- The targets default to MainActor isolation, so the compiler gives each class a main-actor deinitializer. On iOS 18, the Swift runtime can abort ("pointer being freed was not allocated") when such an object is released outside a task.
+- Give every non-`@Model` class `nonisolated deinit {}` while the minimum OS is affected. The iOS 18.6 CI jobs cover this.

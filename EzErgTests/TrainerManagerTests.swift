@@ -29,7 +29,10 @@ final class TrainerManagerTests: XCTestCase {
   }
 
   func testIndoorBikeParserPublishesOnlyCompletePackets() {
-    let valid = Data([0x44, 0x00, 0xB4, 0x00, 0xFA, 0x00])
+    // Flag bit 0 is clear, so FTMS puts instantaneous speed before cadence and power.
+    let valid = Data([0x44, 0x00, 0x00, 0x00, 0xB4, 0x00, 0xFA, 0x00])
+    let withoutSpeed = Data([0x45, 0x00, 0xB4, 0x00, 0xFA, 0x00])
+    XCTAssertEqual(IndoorBikeMeasurement.parse(withoutSpeed), IndoorBikeMeasurement(powerWatts: 250, cadenceRpm: 90))
     XCTAssertEqual(IndoorBikeMeasurement.parse(valid), IndoorBikeMeasurement(powerWatts: 250, cadenceRpm: 90))
     XCTAssertNil(IndoorBikeMeasurement.parse(Data(valid.dropLast())))
     XCTAssertEqual(IndoorBikeMeasurement.parse(Data([0x00, 0x00, 0x00, 0x00])), IndoorBikeMeasurement(powerWatts: nil, cadenceRpm: nil))

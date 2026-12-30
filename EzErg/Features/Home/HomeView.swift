@@ -8,8 +8,10 @@ struct HomeView: View {
   @State private var isConnectionDetailsPresented = false
   @State private var pendingDeletion: WorkoutTemplate?
   @State private var templateError: String?
+  @State private var selectedTemplate: WorkoutTemplate?
+  @State private var editingTemplate: WorkoutTemplate?
 
-  let trainerManager: TrainerManager
+  @ObservedObject var trainerManager: TrainerManager
   let sessionCoordinator: WorkoutSessionCoordinator
 
   var body: some View {
@@ -28,6 +30,15 @@ struct HomeView: View {
       }
       .background(EzTheme.background.ignoresSafeArea())
       .navigationTitle("Workout")
+      // Declared outside the preset list so losing the trainer mid-workout keeps the workout on screen.
+      .navigationDestination(item: $selectedTemplate) { template in
+        if let settings = settings.first {
+          WorkoutView(template: template, settings: settings, trainerManager: trainerManager, coordinator: sessionCoordinator)
+        }
+      }
+      .navigationDestination(item: $editingTemplate) { template in
+        BuilderView(editing: template)
+      }
     }
     .sheet(isPresented: $isConnectionDetailsPresented) {
       NavigationStack {
@@ -130,13 +141,11 @@ struct HomeView: View {
         Text("No presets available")
           .font(.subheadline)
           .foregroundStyle(.secondary)
-      } else if let settings = settings.first {
+      } else if !settings.isEmpty {
         VStack(spacing: 8) {
           ForEach(templates) { template in
             HStack {
-              NavigationLink {
-                WorkoutView(template: template, settings: settings, trainerManager: trainerManager, coordinator: sessionCoordinator)
-              } label: {
+              Button { selectedTemplate = template } label: {
               HStack {
                 VStack(alignment: .leading, spacing: 3) {
                   Text(template.name)
@@ -155,7 +164,7 @@ struct HomeView: View {
               .buttonStyle(.plain)
               if !template.isBuiltIn {
                 Menu {
-                  NavigationLink("Edit") { BuilderView(editing: template) }
+                  Button("Edit") { editingTemplate = template }
                   Button("Delete", role: .destructive) { pendingDeletion = template }
                 } label: { Image(systemName: "ellipsis.circle") }
               } else {

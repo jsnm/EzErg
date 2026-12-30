@@ -5,6 +5,8 @@ import SwiftData
 /// Opening failures must never replace or delete the user's persistent store.
 @MainActor
 final class StoreLoader: ObservableObject {
+  nonisolated deinit {} // See BUILD_SPEC.md, "Class deinitializers".
+
   static let schemaVersion = 2
   @Published private(set) var container: ModelContainer?
   @Published private(set) var errorMessage: String?

@@ -27,6 +27,8 @@ final class PersistenceManagerTests: XCTestCase {
       try context.save()
     })
     let state = SessionSaveState()
+    let firstRunID = UUID()
+    let secondRunID = UUID()
     var snapshots = 0
     let makeSession = {
       snapshots += 1
@@ -37,19 +39,20 @@ final class PersistenceManagerTests: XCTestCase {
       )
     }
     XCTAssertTrue(state.beginRun())
-    XCTAssertFalse(state.save(makeSession: makeSession, persist: persistence.saveSession))
+    XCTAssertFalse(state.save(runID: firstRunID, makeSession: makeSession, persist: persistence.saveSession))
     let firstID = try XCTUnwrap(state.pendingSession).id
     XCTAssertFalse(state.didSave)
     XCTAssertNotNil(state.errorMessage)
     XCTAssertFalse(state.beginRun())
 
     shouldFail = false
-    XCTAssertTrue(state.save(makeSession: makeSession, persist: persistence.saveSession))
-    XCTAssertTrue(state.save(makeSession: makeSession, persist: persistence.saveSession))
+    XCTAssertTrue(state.save(runID: firstRunID, makeSession: makeSession, persist: persistence.saveSession))
+    XCTAssertTrue(state.save(runID: firstRunID, makeSession: makeSession, persist: persistence.saveSession))
     XCTAssertEqual(snapshots, 1)
     XCTAssertNil(state.errorMessage)
     XCTAssertTrue(state.beginRun())
-    XCTAssertTrue(state.save(makeSession: makeSession, persist: persistence.saveSession))
+    XCTAssertTrue(state.save(runID: firstRunID, makeSession: makeSession, persist: persistence.saveSession))
+    XCTAssertTrue(state.save(runID: secondRunID, makeSession: makeSession, persist: persistence.saveSession))
 
     let saved = try ModelContext(container).fetch(FetchDescriptor<WorkoutSession>())
     XCTAssertEqual(saved.count, 2)

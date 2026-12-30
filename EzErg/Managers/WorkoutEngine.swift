@@ -3,8 +3,27 @@ import Foundation
 
 @MainActor
 final class WorkoutEngine: ObservableObject {
-  enum State { case idle, running, paused, completed, stopped }
+  nonisolated deinit {} // See BUILD_SPEC.md, "Class deinitializers".
+
+  enum State: Equatable { case idle, running, paused, completed, stopped }
   enum Event: Equatable { case countdown(Int), blockChanged(Int), completed }
+
+  struct TerminalEvent {
+    let runID: UUID
+    let status: SessionStatus
+    let templateID: UUID
+    let templateName: String
+    let startedAt: Date
+    let endedAt: Date
+    let activeDurationSeconds: Int
+    let plannedDurationSeconds: Int
+    let ftpWatts: Int
+    let initialIntensityMultiplier: Double
+    let blockSizeSeconds: Int
+    let targetMode: TargetMode
+    let targets: [Double]
+    let samples: [WorkoutSample]
+  }
 
   @Published private(set) var state: State = .idle
   @Published private(set) var elapsedSeconds = 0
@@ -23,8 +42,10 @@ final class WorkoutEngine: ObservableObject {
   private(set) var activeDuration: TimeInterval = 0
   private(set) var activeTemplate: WorkoutTemplate?
   var onEvent: ((Event) -> Void)?
+  var onEnded: ((TerminalEvent) -> Void)?
 
   private var tickTask: Task<Void, Never>?
+  private var runID: UUID?
   private var runAnchor: TimeInterval?
   private var accumulatedActiveTime: TimeInterval = 0
   private var lastSampleSecond = -1
@@ -48,8 +69,12 @@ final class WorkoutEngine: ObservableObject {
 
   @discardableResult
   func start(template: WorkoutTemplate, ftpWatts: Int, intensity: Double) -> Bool {
-    guard template.validationMessage == nil, AppSettings.ftpRange.contains(ftpWatts), trainer?.isReady != false else { return false }
+    guard canTransition(to: .running),
+          template.validationMessage == nil,
+          AppSettings.ftpRange.contains(ftpWatts),
+          trainer?.isReady != false else { return false }
     stopTicker()
+    runID = UUID()
     activeTemplate = template
     startFtpWatts = ftpWatts
     startIntensityMultiplier = Self.clampedIntensity(intensity)
@@ -65,7 +90,7 @@ final class WorkoutEngine: ObservableObject {
     overrideWatts = nil
     lastSampleSecond = -1
     lastAnnouncedBlock = -1
-    state = .running
+    guard transition(to: .running) else { return false }
     trainer?.startOrResumeWorkout()
     updateTarget(send: true, force: true)
     recordSample()
@@ -88,18 +113,19 @@ final class WorkoutEngine: ObservableObject {
   func pause() {
     guard state == .running else { return }
     refresh()
+    guard state == .running else { return }
     accumulatedActiveTime = activeDuration
     runAnchor = nil
-    state = .paused
     stopTicker()
     trainer?.pauseWorkout()
+    _ = transition(to: .paused)
   }
 
   func resume() {
     guard state == .paused else { return }
     runAnchor = now()
-    state = .running
     trainer?.startOrResumeWorkout()
+    guard transition(to: .running) else { return }
     updateTarget(send: true, force: true)
     startTicker()
   }
@@ -107,12 +133,8 @@ final class WorkoutEngine: ObservableObject {
   func stop(status: State = .stopped) {
     guard state == .running || state == .paused else { return }
     if state == .running { refresh() }
-    stopTicker()
-    runAnchor = nil
-    accumulatedActiveTime = activeDuration
-    state = status
-    endedAt = Date()
-    trainer?.stopWorkout()
+    guard state == .running || state == .paused else { return }
+    finish(status: status == .completed ? .completed : .stopped)
   }
 
   func refresh() {
@@ -124,13 +146,7 @@ final class WorkoutEngine: ObservableObject {
     updateTarget(send: true)
     if newElapsed != lastSampleSecond { recordSample() }
     if activeDuration >= Double(template.durationSeconds) {
-      stopTicker()
-      self.runAnchor = nil
-      accumulatedActiveTime = activeDuration
-      state = .completed
-      endedAt = Date()
-      trainer?.stopWorkout()
-      onEvent?(.completed)
+      finish(status: .completed)
     }
   }
 
@@ -153,6 +169,59 @@ final class WorkoutEngine: ObservableObject {
   }
 
   private func stopTicker() { tickTask?.cancel(); tickTask = nil }
+
+  private func finish(status: SessionStatus) {
+    let terminalState: State = status == .completed ? .completed : .stopped
+    guard canTransition(to: terminalState),
+          let runID,
+          let template = activeTemplate,
+          let startedAt else { return }
+
+    stopTicker()
+    runAnchor = nil
+    accumulatedActiveTime = activeDuration
+    let endedAt = Date()
+    self.endedAt = endedAt
+    let event = TerminalEvent(
+      runID: runID,
+      status: status,
+      templateID: template.id,
+      templateName: template.name,
+      startedAt: startedAt,
+      endedAt: endedAt,
+      activeDurationSeconds: max(0, Int(activeDuration.rounded())),
+      plannedDurationSeconds: template.durationSeconds,
+      ftpWatts: startFtpWatts,
+      initialIntensityMultiplier: startIntensityMultiplier,
+      blockSizeSeconds: template.blockSizeSeconds,
+      targetMode: template.targetMode,
+      targets: template.targets,
+      samples: samples
+    )
+
+    trainer?.stopWorkout()
+    guard transition(to: terminalState) else { return }
+    if status == .completed { onEvent?(.completed) }
+    onEnded?(event)
+  }
+
+  private func canTransition(to newState: State) -> Bool {
+    switch (state, newState) {
+    case (.idle, .running), (.completed, .running), (.stopped, .running),
+         (.running, .paused), (.paused, .running),
+         (.running, .completed), (.running, .stopped), (.paused, .stopped):
+      return true
+    default:
+      return false
+    }
+  }
+
+  @discardableResult
+  private func transition(to newState: State) -> Bool {
+    guard canTransition(to: newState) else { return false }
+    state = newState
+    return true
+  }
 
   private func updateTarget(send: Bool, force: Bool = false) {
     guard let template = activeTemplate, !template.targets.isEmpty else { currentTargetWatts = 0; return }

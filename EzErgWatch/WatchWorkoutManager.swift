@@ -3,6 +3,8 @@ import WatchConnectivity
 
 @MainActor
 final class WatchWorkoutManager: NSObject, ObservableObject {
+  nonisolated deinit {} // See BUILD_SPEC.md, "Class deinitializers".
+
   @Published private(set) var isRunning = false
   private let store = HKHealthStore()
   private var workoutSession: HKWorkoutSession?
@@ -40,7 +42,16 @@ final class WatchWorkoutManager: NSObject, ObservableObject {
   }
 
   func stop() {
-    workoutSession?.end()
+    // The delegate saves the workout once the session reaches .stopped, then ends it.
+    workoutSession?.stopActivity(with: Date())
+    isRunning = false
+  }
+
+  /// Ignores late callbacks from a session that has already been replaced.
+  private func clearSession(_ id: ObjectIdentifier) {
+    guard let workoutSession, ObjectIdentifier(workoutSession) == id else { return }
+    self.workoutSession = nil
+    builder = nil
     isRunning = false
   }
 }
@@ -54,9 +65,20 @@ extension WatchWorkoutManager: HKWorkoutSessionDelegate, HKLiveWorkoutBuilderDel
     if WCSession.default.isReachable { WCSession.default.sendMessage(message, replyHandler: nil) }
   }
   nonisolated func workoutBuilderDidCollectEvent(_ workoutBuilder: HKLiveWorkoutBuilder) {}
-  nonisolated func workoutSession(_ workoutSession: HKWorkoutSession, didFailWithError error: Error) { Task { @MainActor in isRunning = false } }
+  nonisolated func workoutSession(_ workoutSession: HKWorkoutSession, didFailWithError error: Error) {
+    let id = ObjectIdentifier(workoutSession)
+    Task { @MainActor in clearSession(id) }
+  }
   nonisolated func workoutSession(_ workoutSession: HKWorkoutSession, didChangeTo toState: HKWorkoutSessionState, from fromState: HKWorkoutSessionState, date: Date) {
-    if toState == .ended { Task { @MainActor in isRunning = false } }
+    if toState == .stopped {
+      let builder = workoutSession.associatedWorkoutBuilder()
+      builder.endCollection(withEnd: date) { _, _ in
+        builder.finishWorkout { _, _ in workoutSession.end() }
+      }
+    }
+    guard toState == .stopped || toState == .ended else { return }
+    let id = ObjectIdentifier(workoutSession)
+    Task { @MainActor in clearSession(id) }
   }
 }
 

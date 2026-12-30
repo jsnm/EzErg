@@ -5,10 +5,54 @@ on:
   push:
     branches: [main]
 
+permissions:
+  contents: read
+
+concurrency:
+  group: ${{ github.workflow }}-${{ github.ref }}
+  cancel-in-progress: true
+
 jobs:
   test:
-    runs-on: macos-26
+    name: ${{ matrix.device }}, iOS ${{ matrix.os }}
+    runs-on: ${{ matrix.runner }}
+    timeout-minutes: 45
+    strategy:
+      fail-fast: false
+      # Oldest supported iOS, the previous release, and the current one, on small, large, and folding screens.
+      # Simulators must exist on the runner image: https://github.com/actions/runner-images
+      matrix:
+        include:
+          - { runner: macos-15, xcode: "26.3", os: "18.6", device: "iPhone SE (3rd generation)" }
+          - { runner: macos-15, xcode: "26.3", os: "18.6", device: "iPhone 16 Pro Max" }
+          - { runner: macos-26, xcode: "26.6", os: "26.5", device: "iPhone 17e" }
+          - { runner: macos-26, xcode: "26.6", os: "26.5", device: "iPhone 17 Pro Max" }
+          - { runner: xcode-27, xcode: "27.2", os: "27.2", device: "iPhone 18 Pro" }
+          - { runner: xcode-27, xcode: "27.2", os: "27.2", device: "iPhone Duo" }
+    env:
+      DEVELOPER_DIR: /Applications/Xcode_${{ matrix.xcode }}.app/Contents/Developer
     steps:
-      - uses: actions/checkout@v4
+      - uses: actions/checkout@v7
+      - name: Wait for the simulator
+        run: |
+          for attempt in {1..10}; do
+            xcrun simctl list devices "iOS ${{ matrix.os }}" available | grep -F "${{ matrix.device }} (" && exit 0
+            sleep 15
+          done
+          xcrun simctl list devices available
+          exit 1
       - name: Run unit tests
-        run: xcodebuild -scheme EzErg -destination 'platform=iOS Simulator,name=iPhone 17 Pro,OS=26.5' CODE_SIGNING_ALLOWED=NO test
+        run: xcodebuild -scheme EzErg -destination 'platform=iOS Simulator,name=${{ matrix.device }},OS=${{ matrix.os }}' CODE_SIGNING_ALLOWED=NO test
+      - name: Show app crash reports
+        if: failure()
+        run: |
+          sleep 10
+          for report in ~/Library/Logs/DiagnosticReports/EzErg*.ips; do
+            [ -e "$report" ] || { echo "No crash reports"; break; }
+            echo "== $report"
+            tail -n +2 "$report" | jq -r '
+              (.exception | tostring), (.termination | tostring), (.asi | tostring),
+              (.usedImages as $images
+                | (.lastExceptionBacktrace // empty | "Exception backtrace:", (.[] | "  \($images[.imageIndex].name) \(.symbol // .imageOffset)")),
+                  (.threads[] | select(.triggered) | "Crashed thread:", (.frames[] | "  \($images[.imageIndex].name) \(.symbol // .imageOffset) \(.sourceFile // ""):\(.sourceLine // "")")))'
+          done

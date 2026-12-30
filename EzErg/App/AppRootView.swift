@@ -7,7 +7,6 @@ struct AppRootView: View {
     @StateObject private var trainerManager: TrainerManager
     @StateObject private var sessionCoordinator: WorkoutSessionCoordinator
     @State private var storageError: String?
-    private let versionText = Bundle.main.appVersionDisplay
 
     init() {
         let trainer = TrainerManager()
@@ -38,17 +37,6 @@ struct AppRootView: View {
                 }
         }
         .tint(EzTheme.accent)
-        .overlay(alignment: .bottomTrailing) {
-            Text(versionText)
-                .font(.caption2.monospacedDigit())
-                .foregroundStyle(.secondary)
-                .padding(.horizontal, 8)
-                .padding(.vertical, 4)
-                .background(EzTheme.cardBackground, in: Capsule())
-                .padding(.trailing, 12)
-                .padding(.bottom, 56)
-                .allowsHitTesting(false)
-        }
         .safeAreaInset(edge: .top) {
             if let storageError {
                 VStack {
@@ -77,13 +65,5 @@ struct AppRootView: View {
         } catch {
             storageError = error.localizedDescription
         }
-    }
-}
-
-private extension Bundle {
-    var appVersionDisplay: String {
-        let version = object(forInfoDictionaryKey: "CFBundleShortVersionString") as? String ?? "?"
-        let build = object(forInfoDictionaryKey: "CFBundleVersion") as? String ?? "?"
-        return "v\(version) (\(build))"
     }
 }
