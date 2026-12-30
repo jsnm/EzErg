@@ -18,6 +18,7 @@ final class HealthManager: NSObject, ObservableObject {
   private let healthStore = HKHealthStore()
   private var timer: Timer?
   private var monitoringGeneration = 0
+  private var isMonitoringWanted = false
   private let freshnessInterval: TimeInterval = 8
 
   override init() {
@@ -35,11 +36,16 @@ final class HealthManager: NSObject, ObservableObject {
       return
     }
     authorizationState = .requesting
+    isMonitoringWanted = true
     healthStore.requestAuthorization(toShare: [], read: [heartRateType]) { [weak self] completed, error in
       guard let manager = self else { return }
       Task { @MainActor in
         if let error { manager.authorizationState = .requestFailed(error.localizedDescription) }
-        else if completed { manager.authorizationState = .requestCompleted; manager.startMonitoring() }
+        else if completed { 
+          manager.authorizationState = .requestCompleted
+          // The workout may have ended while the permission sheet was open.
+          if manager.isMonitoringWanted { manager.startMonitoring() }
+        }
         else { manager.authorizationState = .requestFailed("The Health request did not complete.") }
       }
     }
@@ -47,7 +53,8 @@ final class HealthManager: NSObject, ObservableObject {
 
   func startMonitoring() {
     guard authorizationState == .requestCompleted else { return }
-    stopMonitoring(clearReading: false)
+    // Restart only the local poll. Sending the Watch a stop here would end and save a workout already in progress.
+    timer?.invalidate()
     monitoringGeneration += 1
     fetchLatestHeartRate(generation: monitoringGeneration)
     timer = Timer.scheduledTimer(withTimeInterval: 1, repeats: true) { [weak self] _ in
@@ -60,12 +67,15 @@ final class HealthManager: NSObject, ObservableObject {
     sendWatchCommand("start")
   }
 
-  func stopMonitoring(clearReading: Bool = true) {
+  func stopMonitoring() {
+    isMonitoringWanted = false
     monitoringGeneration += 1
     timer?.invalidate()
     timer = nil
     sendWatchCommand("stop")
-    if clearReading { currentHeartRate = nil; heartRateDate = nil; sourceLabel = "No live heart rate" }
+    currentHeartRate = nil
+    heartRateDate = nil
+    sourceLabel = "No live heart rate"
   }
 
   private func sendWatchCommand(_ command: String) {

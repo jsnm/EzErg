@@ -8,6 +8,7 @@ struct HistoryView: View {
   @State private var recentSessions: [WorkoutSession] = []
   @State private var fetchOffset = 0
   @State private var canLoadMore = true
+  @State private var loadedTotal: Int?
   @State private var errorMessage: String?
   private let pageSize = 50
 
@@ -40,8 +41,15 @@ struct HistoryView: View {
         }
       }
       .navigationTitle("History")
-      .task { if sessions.isEmpty { reload() } }
+      .task { reloadIfChanged() }
     }
+  }
+
+  /// Runs each time the tab appears; keeps loaded pages and scroll position unless sessions were added or removed.
+  private func reloadIfChanged() {
+    let total = try? modelContext.fetchCount(FetchDescriptor<WorkoutSession>())
+    if sessions.isEmpty || total != loadedTotal { reload() }
+    loadedTotal = total
   }
 
   private func reload() {
@@ -107,8 +115,8 @@ private struct WorkoutDetailView: View {
       VStack(alignment: .leading, spacing: 16) {
         if !chartPoints.isEmpty {
           Chart(chartPoints) { point in
-            if let actual = point.actual { LineMark(x: .value("Active time", point.second), y: .value("Actual", actual)).foregroundStyle(.blue) }
-            LineMark(x: .value("Active time", point.second), y: .value("Target", point.target)).foregroundStyle(.gray)
+            if let actual = point.actual { LineMark(x: .value("Active time", point.second), y: .value("Watts", actual), series: .value("Series", "Actual")).foregroundStyle(.blue) }
+            LineMark(x: .value("Active time", point.second), y: .value("Watts", point.target), series: .value("Series", "Target")).foregroundStyle(.gray)
           }.frame(height: 200)
         }
         if let summary = session.summary {

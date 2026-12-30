@@ -45,7 +45,23 @@ private struct SettingsForm: View {
         }
         .onAppear { ftpDraft = String(settings.ftpWatts) }
         .onChange(of: ftpDraft) { _, _ in commitFtp() }
+
+        Section {
+            Text("With your permission, EzErg reads heart rate from Apple Health during workouts. The Apple Watch app also saves an indoor cycling workout to Apple Health.")
+                .font(.footnote)
+        } header: {
+            Text("Apple Health")
+        } footer: {
+            Text("You can change access in the Health app. Workouts run without heart rate.")
+        }
+
+        Section("About") {
+            Link("Privacy Policy", destination: Self.privacyPolicyURL)
+            LabeledContent("Version", value: Bundle.main.appVersionDisplay)
+        }
     }
+
+    private static let privacyPolicyURL = URL(string: "https://github.com/jsnm/EzErg/blob/main/PRIVACY.md")!
 
     private func commitFtp() {
         guard let value = Int(ftpDraft), AppSettings.ftpRange.contains(value) else {
@@ -54,5 +70,13 @@ private struct SettingsForm: View {
         }
         settings.ftpWatts = value
         ftpError = nil
+    }
+}
+
+private extension Bundle {
+    var appVersionDisplay: String {
+        let version = object(forInfoDictionaryKey: "CFBundleShortVersionString") as? String ?? "?"
+        let build = object(forInfoDictionaryKey: "CFBundleVersion") as? String ?? "?"
+        return "\(version) (\(build))"
     }
 }
