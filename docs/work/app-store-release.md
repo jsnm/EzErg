@@ -27,8 +27,9 @@ Candidate: branch `release-prep`, version 1.0.15 (16) for phone and Watch. iPhon
 | XCTest target compiles | passed |
 | Bundle inspection: manifest, background mode, versions, usage text | passed |
 | XCTest execution on GitHub simulators | see the checks on [PR #1](https://github.com/jsnm/EzErg/pull/1): six iPhones, iOS 18.6, 26.5, and 27.2 |
-| XCTest execution on this Mac | blocked: CoreSimulator 1174.21.0 is older than Xcode needs (1215.3.0) |
-| UI check of changed screens | not run (same blocker) |
+| XCTest execution on this Mac, commit 4720bd4 | passed, 20 of 20: iPhone SE (3rd generation) and iPhone 16 Pro Max on iOS 18.6, iPhone 17e on iOS 26.5 |
+| iOS 18 crash | reproduced before the fix (`WorkoutEngine` deinit, `swift_task_deinitOnExecutor`); gone after it |
+| UI check on iOS 18.6 simulators, SE and 16 Pro Max | passed for Workout, History, workout detail, and Settings, using a temporary copy with sample data and a simulated trainer. A workout stayed open after the simulated trainer disconnected. VoiceOver and large text not checked. |
 | Signed archive / validation | not run: only an Apple Development identity and no profiles on this Mac |
 | Physical iPhone, H3, and Watch checks | pending; see DEVICE_VALIDATION.md |
 
@@ -63,10 +64,9 @@ Extra device checks for this candidate: Watch heart rate continues with the wris
 
 ## Remaining work
 
-1. Repair Xcode components, then check the changed screens.
-2. Complete the physical checks on this build.
-3. Record the demo video; capture iPhone and Watch screenshots.
-4. Create the App Store Connect record; answer age rating, privacy, and export questions.
-5. Signed archive, then TestFlight, then App Review.
+1. Complete the physical checks on this build.
+2. Record the demo video; capture iPhone and Watch screenshots.
+3. Create the App Store Connect record; answer age rating, privacy, and export questions.
+4. Signed archive, then TestFlight, then App Review.
 
 Known non-blocking defect: tapping a palette value in Builder changes only the first block.
