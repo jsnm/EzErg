@@ -114,6 +114,31 @@ final class TrainerManager: NSObject, ObservableObject, TrainerControlling {
   enum ConnectionState: String {
     case idle, scanning, connecting, discovering, acquiringControl, ready
     case reconnecting, disconnected, unsupported, poweredOff, unauthorized, error
+
+    /// What to tell a rider when the trainer stops being ready during a workout; nil while it is ready.
+    var workoutNotice: WorkoutNotice? {
+      switch self {
+      case .ready: nil
+      case .reconnecting, .connecting, .discovering, .acquiringControl, .scanning:
+        WorkoutNotice(title: "Trainer disconnected. Reconnecting…", isReconnecting: true, canRetry: false)
+      case .idle, .disconnected:
+        WorkoutNotice(title: "Trainer disconnected", isReconnecting: false, canRetry: true)
+      case .error:
+        WorkoutNotice(title: "Trainer connection problem", isReconnecting: false, canRetry: true)
+      case .poweredOff:
+        WorkoutNotice(title: "Bluetooth is off. Turn it on to reconnect.", isReconnecting: false, canRetry: false)
+      case .unauthorized:
+        WorkoutNotice(title: "Allow Bluetooth for EzErg in Settings to reconnect.", isReconnecting: false, canRetry: false)
+      case .unsupported:
+        WorkoutNotice(title: "Bluetooth is unavailable", isReconnecting: false, canRetry: false)
+      }
+    }
+  }
+
+  struct WorkoutNotice: Equatable {
+    let title: String
+    let isReconnecting: Bool
+    let canRetry: Bool
   }
 
   @Published private(set) var connectionState: ConnectionState = .idle

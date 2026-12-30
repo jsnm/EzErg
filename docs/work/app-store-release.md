@@ -2,7 +2,7 @@
 
 Outcome and scope: make EzErg submittable to the App Store. Stage reached: source preparation. No archive, upload, or submission has been made.
 
-Candidate: branch `release-prep`, version 1.0.15 (16) for phone and Watch. iPhone only, iOS 18.6+, watchOS 11+.
+Candidate: version 1.0.16 (17) for phone and Watch, branch `trainer-disconnect-notice`. Version 1.0.15 (16) was merged in PR #1. iPhone only, iOS 18.6+, watchOS 11+.
 
 ## Changes in this candidate
 
@@ -17,6 +17,7 @@ Candidate: branch `release-prep`, version 1.0.15 (16) for phone and Watch. iPhon
 - Limited v1 to iPhone, matching SPEC.md. iPad support can be added later.
 - Fixed an iOS 18 crash when manager objects are released, which could affect saving or deleting a custom workout (see BUILD_SPEC.md, "Class deinitializers").
 - Corrected a trainer parser test whose packet omitted the speed field that FTMS requires. The parser was right.
+- 1.0.16: a workout now shows a notice when the trainer disconnects, with reconnection status or a Reconnect button.
 - Removed the unused HealthKit background-delivery entitlement.
 
 ## Verification (2026-12-30, Xcode 27.3 / 27C47)
@@ -30,6 +31,8 @@ Candidate: branch `release-prep`, version 1.0.15 (16) for phone and Watch. iPhon
 | XCTest execution on this Mac, commit 4720bd4 | passed, 20 of 20: iPhone SE (3rd generation) and iPhone 16 Pro Max on iOS 18.6, iPhone 17e on iOS 26.5 |
 | iOS 18 crash | reproduced before the fix (`WorkoutEngine` deinit, `swift_task_deinitOnExecutor`); gone after it |
 | UI check on iOS 18.6 simulators, SE and 16 Pro Max | passed for Workout, History, workout detail, and Settings, using a temporary copy with sample data and a simulated trainer. A workout stayed open after the simulated trainer disconnected. VoiceOver and large text not checked. |
+| 1.0.16 (17): unsigned Release build; XCTest on iPhone SE, iOS 18.6 and iPhone 17e, iOS 26.5 | passed, 21 of 21 on each |
+| 1.0.16 (17): disconnect notice while reconnecting, failed, and restored | passed with a simulated trainer in a temporary copy, including large text on iPhone SE. A real H3 disconnect and the Reconnect button are pending. |
 | Signed archive / validation | not run: only an Apple Development identity and no profiles on this Mac |
 | Physical iPhone, H3, and Watch checks | pending; see DEVICE_VALIDATION.md |
 

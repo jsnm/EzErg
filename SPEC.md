@@ -51,6 +51,7 @@ A minimalist iPhone app that connects to a Saris H3 trainer and runs interval wo
 - ERG mode on for all workouts (single toggle optional later).
 - Countdown and interval transitions with audio/haptic cues.
 - Pause/resume/stop.
+- If the trainer connection is lost during a workout, show a notice with reconnection status or a Reconnect button. The workout clock keeps running.
 - Manual override to set wattage on the fly.
 
 ### Apple Watch Heart Rate

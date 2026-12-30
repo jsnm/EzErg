@@ -28,6 +28,20 @@ final class TrainerManagerTests: XCTestCase {
     XCTAssertTrue(queue.pending.isEmpty)
   }
 
+  func testWorkoutNoticeAppearsUnlessReadyAndOffersRetryOnlyWhenIdle() {
+    typealias State = TrainerManager.ConnectionState
+    XCTAssertNil(State.ready.workoutNotice)
+    for state in [State.reconnecting, .connecting, .discovering, .acquiringControl] {
+      XCTAssertEqual(state.workoutNotice?.isReconnecting, true)
+      XCTAssertEqual(state.workoutNotice?.canRetry, false)
+    }
+    for state in [State.disconnected, .error] {
+      XCTAssertEqual(state.workoutNotice?.isReconnecting, false)
+      XCTAssertEqual(state.workoutNotice?.canRetry, true)
+    }
+    XCTAssertEqual(State.poweredOff.workoutNotice?.canRetry, false)
+  }
+
   func testIndoorBikeParserPublishesOnlyCompletePackets() {
     // Flag bit 0 is clear, so FTMS puts instantaneous speed before cadence and power.
     let valid = Data([0x44, 0x00, 0x00, 0x00, 0xB4, 0x00, 0xFA, 0x00])
