@@ -8,6 +8,10 @@ on:
 permissions:
   contents: read
 
+concurrency:
+  group: ${{ github.workflow }}-${{ github.ref }}
+  cancel-in-progress: true
+
 jobs:
   test:
     name: ${{ matrix.device }}, iOS ${{ matrix.os }}
@@ -29,6 +33,14 @@ jobs:
       DEVELOPER_DIR: /Applications/Xcode_${{ matrix.xcode }}.app/Contents/Developer
     steps:
       - uses: actions/checkout@v7
+      - name: Wait for the simulator
+        run: |
+          for attempt in {1..10}; do
+            xcrun simctl list devices "iOS ${{ matrix.os }}" available | grep -F "${{ matrix.device }} (" && exit 0
+            sleep 15
+          done
+          xcrun simctl list devices available
+          exit 1
       - name: Run unit tests
         run: xcodebuild -scheme EzErg -destination 'platform=iOS Simulator,name=${{ matrix.device }},OS=${{ matrix.os }}' CODE_SIGNING_ALLOWED=NO test
       - name: Show app crash reports

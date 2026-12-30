@@ -15,6 +15,8 @@ Candidate: branch `release-prep`, version 1.0.15 (16) for phone and Watch. iPhon
 - Home observes the trainer directly, and a workout's navigation no longer depends on the preset list that disappears on disconnect.
 - History refreshes after later workouts; the detail chart draws actual and target power as separate lines.
 - Limited v1 to iPhone, matching SPEC.md. iPad support can be added later.
+- Fixed an iOS 18 crash when manager objects are released, which could affect saving or deleting a custom workout (see BUILD_SPEC.md, "Class deinitializers").
+- Corrected a trainer parser test whose packet omitted the speed field that FTMS requires. The parser was right.
 - Removed the unused HealthKit background-delivery entitlement.
 
 ## Verification (2026-12-30, Xcode 27.3 / 27C47)
@@ -24,10 +26,10 @@ Candidate: branch `release-prep`, version 1.0.15 (16) for phone and Watch. iPhon
 | Unsigned Release build, phone + Watch, generic iOS device | passed |
 | XCTest target compiles | passed |
 | Bundle inspection: manifest, background mode, versions, usage text | passed |
-| XCTest execution | blocked: CoreSimulator 1174.21.0 is older than Xcode needs (1215.3.0) |
+| XCTest execution on GitHub simulators | see the checks on [PR #1](https://github.com/jsnm/EzErg/pull/1): six iPhones, iOS 18.6, 26.5, and 27.2 |
+| XCTest execution on this Mac | blocked: CoreSimulator 1174.21.0 is older than Xcode needs (1215.3.0) |
 | UI check of changed screens | not run (same blocker) |
 | Signed archive / validation | not run: only an Apple Development identity and no profiles on this Mac |
-| CI | last run (2026-09-09) failed with exit 65; logs expired |
 | Physical iPhone, H3, and Watch checks | pending; see DEVICE_VALIDATION.md |
 
 Extra device checks for this candidate: Watch heart rate continues with the wrist down; stopping saves exactly one indoor cycling workout in Health; losing the trainer mid-workout keeps the workout screen open.
@@ -61,7 +63,7 @@ Extra device checks for this candidate: Watch heart rate continues with the wris
 
 ## Remaining work
 
-1. Repair Xcode components, then run the tests and check the changed screens.
+1. Repair Xcode components, then check the changed screens.
 2. Complete the physical checks on this build.
 3. Record the demo video; capture iPhone and Watch screenshots.
 4. Create the App Store Connect record; answer age rating, privacy, and export questions.
