@@ -31,3 +31,16 @@ jobs:
       - uses: actions/checkout@v7
       - name: Run unit tests
         run: xcodebuild -scheme EzErg -destination 'platform=iOS Simulator,name=${{ matrix.device }},OS=${{ matrix.os }}' CODE_SIGNING_ALLOWED=NO test
+      - name: Show app crash reports
+        if: failure()
+        run: |
+          sleep 10
+          for report in ~/Library/Logs/DiagnosticReports/EzErg*.ips; do
+            [ -e "$report" ] || { echo "No crash reports"; break; }
+            echo "== $report"
+            tail -n +2 "$report" | jq -r '
+              (.exception | tostring), (.termination | tostring), (.asi | tostring),
+              (.usedImages as $images
+                | (.lastExceptionBacktrace // empty | "Exception backtrace:", (.[] | "  \($images[.imageIndex].name) \(.symbol // .imageOffset)")),
+                  (.threads[] | select(.triggered) | "Crashed thread:", (.frames[] | "  \($images[.imageIndex].name) \(.symbol // .imageOffset) \(.sourceFile // ""):\(.sourceLine // "")")))'
+          done
