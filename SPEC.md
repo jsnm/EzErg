@@ -22,9 +22,10 @@ A minimalist iPhone app that connects to a Saris H3 trainer and runs interval wo
 ## Core Features
 
 ### Trainer Connection
-- BLE scan and connect to Saris H3.
+- BLE scan lists the trainers found (FTMS, or a Saris/H3 name); the rider chooses one. Connecting can be cancelled.
 - Connection status and current power display.
-- Automatic reconnect on app resume.
+- Automatic reconnect after a dropout and on app resume, only for the trainer chosen this session and never after the rider disconnects it.
+- A command the trainer refuses shows a warning and keeps the connection.
 
 ### Workout Presets
 - 4-8 built-in workouts (e.g., 20 min steady, 4x4, 30/30s).
@@ -49,12 +50,13 @@ A minimalist iPhone app that connects to a Saris H3 trainer and runs interval wo
 
 ### Workout Execution
 - ERG mode on for all workouts (single toggle optional later).
-- Countdown and interval transitions with audio/haptic cues.
-- Pause/resume/stop.
+- Audio/haptic cues when the target is about to change or changes, and at the end; none between blocks with the same target.
+- Pause/resume/stop. Stop asks for confirmation.
+- If the trainer connection is lost during a workout, show a notice with reconnection status or a Reconnect button. The workout clock keeps running.
 - Manual override to set wattage on the fly.
 
 ### Apple Watch Heart Rate
-- Live HR via HealthKit from paired Apple Watch.
+- Live HR via HealthKit from paired Apple Watch. Starting a workout opens the Watch app; ending it stops the Watch, even if it was out of range at the time.
 - Display current HR on workout screen.
 - Store HR samples with the workout if permission granted.
 - If unavailable or denied, show "--" and continue.
@@ -101,4 +103,5 @@ A minimalist iPhone app that connects to a Saris H3 trainer and runs interval wo
 ## Persistence failure handling
 - Explicit persistence reads/writes propagate errors; initialization and save screens show retryable failures.
 - Failed workout saves retain the same in-memory snapshot for retry and prevent starting another run or leaving through Back until saved. Each new run resets save completion.
-- Failed Builder saves retain the submitted template and lock editing until retry succeeds. Unsaved snapshots are not durable across process termination; session ownership and recovery remain follow-up work.
+- Failed Builder saves retain the submitted template and lock editing until retry succeeds. Unsaved Builder snapshots are not durable across process termination.
+- An active or unsaved workout is checkpointed to disk every 10 seconds, when the app leaves the foreground, and when it ends. If the app closes first, the next launch saves it to History as stopped (or completed, if it had finished) and says so. It never resumes on its own.

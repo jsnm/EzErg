@@ -43,6 +43,7 @@ final class WorkoutEngine: ObservableObject {
   private(set) var activeTemplate: WorkoutTemplate?
   var onEvent: ((Event) -> Void)?
   var onEnded: ((TerminalEvent) -> Void)?
+  var onSample: ((Int) -> Void)?
 
   private var tickTask: Task<Void, Never>?
   private var runID: UUID?
@@ -150,6 +151,30 @@ final class WorkoutEngine: ObservableObject {
     }
   }
 
+  /// Clears a finished run so its time and samples do not appear under the next workout.
+  func reset() {
+    guard state == .completed || state == .stopped, transition(to: .idle) else { return }
+    runID = nil
+    activeTemplate = nil
+    startedAt = nil
+    endedAt = nil
+    elapsedSeconds = 0
+    remainingSeconds = 0
+    activeDuration = 0
+    accumulatedActiveTime = 0
+    currentTargetWatts = 0
+    currentBlockIndex = 0
+    currentBlockRemainingSeconds = 0
+    samples = []
+    overrideWatts = nil
+  }
+
+  /// The active run as it would be saved if the app were closed now; nil when no run is active.
+  func interruptedEvent() -> TerminalEvent? {
+    guard state == .running || state == .paused else { return nil }
+    return makeEvent(status: .stopped, endedAt: Date())
+  }
+
   func projectedTargets() -> [Int] {
     guard let template = activeTemplate else { return [] }
     return template.targets.map {
@@ -172,17 +197,23 @@ final class WorkoutEngine: ObservableObject {
 
   private func finish(status: SessionStatus) {
     let terminalState: State = status == .completed ? .completed : .stopped
-    guard canTransition(to: terminalState),
-          let runID,
-          let template = activeTemplate,
-          let startedAt else { return }
+    let endedAt = Date()
+    guard canTransition(to: terminalState), let event = makeEvent(status: status, endedAt: endedAt) else { return }
 
     stopTicker()
     runAnchor = nil
     accumulatedActiveTime = activeDuration
-    let endedAt = Date()
     self.endedAt = endedAt
-    let event = TerminalEvent(
+
+    trainer?.stopWorkout()
+    guard transition(to: terminalState) else { return }
+    if status == .completed { onEvent?(.completed) }
+    onEnded?(event)
+  }
+
+  private func makeEvent(status: SessionStatus, endedAt: Date) -> TerminalEvent? {
+    guard let runID, let template = activeTemplate, let startedAt else { return nil }
+    return TerminalEvent(
       runID: runID,
       status: status,
       templateID: template.id,
@@ -198,18 +229,14 @@ final class WorkoutEngine: ObservableObject {
       targets: template.targets,
       samples: samples
     )
-
-    trainer?.stopWorkout()
-    guard transition(to: terminalState) else { return }
-    if status == .completed { onEvent?(.completed) }
-    onEnded?(event)
   }
 
   private func canTransition(to newState: State) -> Bool {
     switch (state, newState) {
     case (.idle, .running), (.completed, .running), (.stopped, .running),
          (.running, .paused), (.paused, .running),
-         (.running, .completed), (.running, .stopped), (.paused, .stopped):
+         (.running, .completed), (.running, .stopped), (.paused, .stopped),
+         (.completed, .idle), (.stopped, .idle):
       return true
     default:
       return false
@@ -224,20 +251,26 @@ final class WorkoutEngine: ObservableObject {
   }
 
   private func updateTarget(send: Bool, force: Bool = false) {
-    guard let template = activeTemplate, !template.targets.isEmpty else { currentTargetWatts = 0; return }
-    let index = Self.blockIndex(elapsedSeconds: elapsedSeconds, blockSizeSeconds: template.blockSizeSeconds, targetCount: template.targets.count)
+    guard let template = activeTemplate else { currentTargetWatts = 0; return }
+    let targets = template.targets
+    guard !targets.isEmpty else { currentTargetWatts = 0; return }
+    let index = Self.blockIndex(elapsedSeconds: elapsedSeconds, blockSizeSeconds: template.blockSizeSeconds, targetCount: targets.count)
     currentBlockIndex = index
     currentBlockRemainingSeconds = max(0, template.blockSizeSeconds - (elapsedSeconds - index * template.blockSizeSeconds))
-    let planned = Self.effectiveTargetWatts(targetValue: template.targets[index], mode: template.targetMode, ftpWatts: startFtpWatts, intensityMultiplier: currentIntensityMultiplier)
+    let planned = Self.effectiveTargetWatts(targetValue: targets[index], mode: template.targetMode, ftpWatts: startFtpWatts, intensityMultiplier: currentIntensityMultiplier)
     let nextTarget = overrideWatts ?? planned
     let changed = nextTarget != currentTargetWatts
     currentTargetWatts = nextTarget
     if send && (changed || force) { trainer?.setTargetWatts(nextTarget) }
+    // Blocks are only 30 seconds long, so cue the rider when the effort changes, not at every block.
     if index != lastAnnouncedBlock {
+      let previous = lastAnnouncedBlock
       lastAnnouncedBlock = index
-      onEvent?(.blockChanged(index))
+      if previous < 0 || (overrideWatts == nil && targets[previous] != targets[index]) { onEvent?(.blockChanged(index)) }
     }
-    if currentBlockRemainingSeconds <= 3 && currentBlockRemainingSeconds > 0 { onEvent?(.countdown(currentBlockRemainingSeconds)) }
+    let isLastBlock = index == targets.count - 1
+    let changesNext = isLastBlock || (overrideWatts == nil && targets[index + 1] != targets[index])
+    if changesNext && currentBlockRemainingSeconds <= 3 && currentBlockRemainingSeconds > 0 { onEvent?(.countdown(currentBlockRemainingSeconds)) }
   }
 
   nonisolated static func effectiveTargetWatts(targetValue: Double, mode: TargetMode, ftpWatts: Int, intensityMultiplier: Double) -> Int {
@@ -260,5 +293,6 @@ final class WorkoutEngine: ObservableObject {
   private func recordSample() {
     lastSampleSecond = elapsedSeconds
     samples.append(WorkoutSample(timestamp: Date(), activeElapsedSeconds: elapsedSeconds, targetWatts: currentTargetWatts, actualWatts: powerProvider(), heartRateBpm: heartRateProvider()))
+    onSample?(elapsedSeconds)
   }
 }

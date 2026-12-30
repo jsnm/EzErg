@@ -1,11 +1,11 @@
 import Foundation
 
-enum TargetMode: String, Codable, CaseIterable {
+nonisolated enum TargetMode: String, Codable, CaseIterable {
   case percentFtp
   case absoluteWatts
 }
 
-enum SessionStatus: String, Codable, CaseIterable {
+nonisolated enum SessionStatus: String, Codable, CaseIterable {
   case completed
   case stopped
 }

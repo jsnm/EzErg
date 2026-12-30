@@ -12,6 +12,8 @@ struct WorkoutView: View {
   @ObservedObject private var sessionSave: SessionSaveState
   @State private var isIntensityPopoverPresented = false
   @State private var isEndWorkoutConfirmationPresented = false
+  /// Back leaves the screen after ending the workout; Stop stays to show the result.
+  @State private var leavesAfterEnding = false
   @State private var isOverridePresented = false
   @State private var overrideWatts = 200
 
@@ -35,6 +37,13 @@ struct WorkoutView: View {
   var body: some View {
     ScrollView {
       VStack(spacing: 14) {
+        if isWorkoutActive, let warning = trainerManager.commandWarning {
+          Label(warning, systemImage: "exclamationmark.triangle.fill")
+            .font(.footnote)
+            .frame(maxWidth: .infinity, alignment: .leading)
+            .ezCard()
+        }
+
         heroCard
 
         TargetProfileGraph(
@@ -72,6 +81,11 @@ struct WorkoutView: View {
       }
       .padding(16)
     }
+    .safeAreaInset(edge: .top) {
+      if isWorkoutActive, let notice = trainerManager.connectionState.workoutNotice {
+        trainerNotice(notice)
+      }
+    }
     .background(EzTheme.background.ignoresSafeArea())
     .navigationTitle(template.name)
     .navigationBarBackButtonHidden(true)
@@ -91,7 +105,7 @@ struct WorkoutView: View {
       titleVisibility: .visible
     ) {
       Button("End Workout", role: .destructive) {
-        endWorkoutAndDismiss()
+        endWorkout()
       }
       Button("Keep Going", role: .cancel) {}
     } message: {
@@ -100,6 +114,38 @@ struct WorkoutView: View {
     .onChange(of: intensity) { _, newValue in
       engine.updateIntensity(newValue)
     }
+  }
+
+  private func trainerNotice(_ notice: TrainerManager.WorkoutNotice) -> some View {
+    HStack(spacing: 12) {
+      if notice.isReconnecting {
+        ProgressView()
+      } else {
+        Image(systemName: "exclamationmark.triangle.fill")
+          .foregroundStyle(.orange)
+          .accessibilityHidden(true)
+      }
+      VStack(alignment: .leading, spacing: 2) {
+        Text(notice.title)
+          .font(.subheadline.weight(.semibold))
+        if engine.state == .running {
+          Text("The workout clock is still running.")
+            .font(.footnote)
+            .foregroundStyle(.secondary)
+        }
+      }
+      Spacer(minLength: 0)
+      if notice.canRetry {
+        Button("Reconnect") { trainerManager.reconnect() }
+          .buttonStyle(.borderedProminent)
+          .fixedSize()
+      }
+    }
+    .padding(12)
+    .background(EzTheme.cardBackground, in: RoundedRectangle(cornerRadius: 14, style: .continuous))
+    .overlay(RoundedRectangle(cornerRadius: 14, style: .continuous).stroke(.orange, lineWidth: 1.5))
+    .padding(.horizontal, 16)
+    .padding(.bottom, 8)
   }
 
   private var heroCard: some View {
@@ -253,7 +299,8 @@ struct WorkoutView: View {
         .disabled(engine.state == .idle || engine.state == .completed || engine.state == .stopped)
 
         Button("Stop") {
-          engine.stop()
+          leavesAfterEnding = false
+          isEndWorkoutConfirmationPresented = true
         }
         .buttonStyle(.bordered)
         .tint(.red)
@@ -313,17 +360,18 @@ struct WorkoutView: View {
 
   private func handleBackTapped() {
     if isWorkoutActive {
+      leavesAfterEnding = true
       isEndWorkoutConfirmationPresented = true
     } else if !sessionSave.hasUnsavedSession {
       dismiss()
     }
   }
 
-  private func endWorkoutAndDismiss() {
+  private func endWorkout() {
     if isWorkoutActive {
       coordinator.stop()
     }
-    if !sessionSave.hasUnsavedSession { dismiss() }
+    if leavesAfterEnding, !sessionSave.hasUnsavedSession { dismiss() }
   }
 
 }

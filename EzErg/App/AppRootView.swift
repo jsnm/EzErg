@@ -52,6 +52,14 @@ struct AppRootView: View {
             sessionCoordinator.configure(context: modelContext)
             prepareStorage()
         }
+        .alert("Workout Recovered", isPresented: Binding(
+            get: { sessionCoordinator.recoveredWorkoutName != nil },
+            set: { if !$0 { sessionCoordinator.recoveredWorkoutName = nil } }
+        )) {
+            Button("OK", role: .cancel) {}
+        } message: {
+            Text("EzErg closed during \(sessionCoordinator.recoveredWorkoutName ?? "a workout"). The part you rode is saved in History.")
+        }
         .onChange(of: scenePhase) { _, phase in
             sessionCoordinator.handleScenePhase(phase)
         }
@@ -61,6 +69,7 @@ struct AppRootView: View {
             let persistence = PersistenceManager(context: modelContext)
             _ = try persistence.ensureSettings()
             try persistence.seedTemplatesIfNeeded()
+            try sessionCoordinator.recoverInterruptedRide()
             storageError = nil
         } catch {
             storageError = error.localizedDescription

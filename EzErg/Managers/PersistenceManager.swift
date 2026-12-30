@@ -56,6 +56,14 @@ final class PersistenceManager {
     try saveContext()
   }
 
+  /// Saves a recovered ride once, even if an earlier attempt saved it or left it pending. Returns whether it was new.
+  func saveSessionIfMissing(id: UUID, makeSession: () -> WorkoutSession) throws -> Bool {
+    let isMissing = try context.fetchCount(FetchDescriptor<WorkoutSession>(predicate: #Predicate { $0.id == id })) == 0
+    if isMissing { context.insert(makeSession()) }
+    try saveContext()
+    return isMissing
+  }
+
   func deleteTemplate(_ template: WorkoutTemplate) throws {
     context.delete(template)
     try saveContext()

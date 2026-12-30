@@ -50,7 +50,11 @@ final class FTMSControlQueue {
   private(set) var pending: [Command] = []
   private(set) var inFlight: Command?
   var onWrite: ((Data) -> Void)?
+  /// The trainer stopped responding or refused control; nothing queued will be sent.
   var onFailure: ((String) -> Void)?
+  var onAccepted: ((Command) -> Void)?
+  /// The trainer answered but refused one command. The connection is still good and the queue continues.
+  var onRejected: ((Command, UInt8) -> Void)?
   var onControlAcquired: (() -> Void)?
   private var timeoutTask: Task<Void, Never>?
 
@@ -71,7 +75,10 @@ final class FTMSControlQueue {
     timeoutTask?.cancel()
     inFlight = nil
     if data[2] == 0x01 {
-      if current.opcode == 0x00 { onControlAcquired?() }
+      if current.opcode == 0x00 { onControlAcquired?() } else { onAccepted?(current) }
+      sendNext()
+    } else if current.opcode != 0x00 {
+      onRejected?(current, data[2])
       sendNext()
     } else {
       fail("Trainer rejected command 0x\(String(current.opcode, radix: 16)) (result \(data[2])).")
@@ -89,13 +96,13 @@ final class FTMSControlQueue {
     guard inFlight == nil, !pending.isEmpty else { return }
     let command = pending.removeFirst()
     inFlight = command
-    onWrite?(command.payload)
     timeoutTask?.cancel()
     timeoutTask = Task { [weak self] in
       try? await Task.sleep(for: .seconds(5))
       guard !Task.isCancelled else { return }
       self?.fail("Trainer command timed out.")
     }
+    onWrite?(command.payload)
   }
 
   private func fail(_ message: String) {
@@ -114,9 +121,43 @@ final class TrainerManager: NSObject, ObservableObject, TrainerControlling {
   enum ConnectionState: String {
     case idle, scanning, connecting, discovering, acquiringControl, ready
     case reconnecting, disconnected, unsupported, poweredOff, unauthorized, error
+
+    /// What to tell a rider when the trainer stops being ready during a workout; nil while it is ready.
+    var workoutNotice: WorkoutNotice? {
+      switch self {
+      case .ready: nil
+      case .reconnecting, .connecting, .discovering, .acquiringControl, .scanning:
+        WorkoutNotice(title: "Trainer disconnected. Reconnecting…", isReconnecting: true, canRetry: false)
+      case .idle, .disconnected:
+        WorkoutNotice(title: "Trainer disconnected", isReconnecting: false, canRetry: true)
+      case .error:
+        WorkoutNotice(title: "Trainer connection problem", isReconnecting: false, canRetry: true)
+      case .poweredOff:
+        WorkoutNotice(title: "Bluetooth is off. Turn it on to reconnect.", isReconnecting: false, canRetry: false)
+      case .unauthorized:
+        WorkoutNotice(title: "Allow Bluetooth for EzErg in Settings to reconnect.", isReconnecting: false, canRetry: false)
+      case .unsupported:
+        WorkoutNotice(title: "Bluetooth is unavailable", isReconnecting: false, canRetry: false)
+      }
+    }
+  }
+
+  struct WorkoutNotice: Equatable {
+    let title: String
+    let isReconnecting: Bool
+    let canRetry: Bool
+  }
+
+  struct DiscoveredTrainer: Identifiable, Equatable {
+    let id: UUID
+    let name: String
   }
 
   @Published private(set) var connectionState: ConnectionState = .idle
+  /// Trainers found by the current or last scan. The rider chooses one; nothing connects on its own.
+  @Published private(set) var discoveredTrainers: [DiscoveredTrainer] = []
+  /// A single command the trainer refused while staying connected.
+  @Published private(set) var commandWarning: String?
   @Published private(set) var currentPowerWatts: Int?
   @Published private(set) var currentCadenceRpm: Int?
   @Published private(set) var connectedName: String?
@@ -128,15 +169,22 @@ final class TrainerManager: NSObject, ObservableObject, TrainerControlling {
   private var intendedPeripheralID: UUID?
   private var controlPointCharacteristic: CBCharacteristic?
   private var indoorBikeDataCharacteristic: CBCharacteristic?
+  private var discoveredPeripherals: [UUID: CBPeripheral] = [:]
   private var scanTimeoutTask: Task<Void, Never>?
+  private var deadlineTask: Task<Void, Never>?
   private var freshnessTask: Task<Void, Never>?
   private var lastPowerAt: ContinuousClock.Instant?
   private var lastCadenceAt: ContinuousClock.Instant?
   private var reconnectAttempts = 0
+  private var controlRecoveries = 0
+  /// Whether the chosen trainer has worked since it was chosen. Only then is it reconnected automatically.
+  private var hasBeenReady = false
   private enum WorkoutControlState { case stopped, running, paused }
   private var workoutControlState: WorkoutControlState = .stopped
   private var desiredTargetWatts: Int?
-  private let queue = FTMSControlQueue()
+  /// A pause or stop was requested and the trainer has not answered it yet. Sent again whenever control returns.
+  private var hasUnconfirmedPauseOrStop = false
+  let queue = FTMSControlQueue()
 
   private let ftmsServiceUUID = CBUUID(string: "1826")
   private let fitnessMachineControlPointUUID = CBUUID(string: "2AD9")
@@ -146,17 +194,13 @@ final class TrainerManager: NSObject, ObservableObject, TrainerControlling {
   override init() {
     super.init()
     queue.onWrite = { [weak self] data in self?.write(data) }
-    queue.onFailure = { [weak self] message in self?.fail(message) }
-    queue.onControlAcquired = { [weak self] in
+    queue.onFailure = { [weak self] message in
       guard let self else { return }
-      self.connectionState = .ready
-      self.errorMessage = nil
-      self.reconnectAttempts = 0
-      if self.workoutControlState == .running {
-        self.queue.enqueue(opcode: 0x07)
-        if let watts = self.desiredTargetWatts { self.enqueueTarget(watts) }
-      }
+      if self.connectionState == .acquiringControl { self.abandonAttempt(message) } else { self.fail(message) }
     }
+    queue.onAccepted = { [weak self] command in self?.handleAcceptance(of: command) }
+    queue.onRejected = { [weak self] command, result in self?.handleRejection(of: command, result: result) }
+    queue.onControlAcquired = { [weak self] in self?.controlAcquired() }
     centralManager = CBCentralManager(delegate: self, queue: nil)
     startFreshnessMonitor()
   }
@@ -165,49 +209,152 @@ final class TrainerManager: NSObject, ObservableObject, TrainerControlling {
     guard centralManager.state == .poweredOn else { connectionState = state(for: centralManager.state); return }
     if let peripheral = connectedPeripheral { centralManager.cancelPeripheralConnection(peripheral) }
     cleanupConnection(keepIdentity: false)
+    clearDiscoveries()
+    errorMessage = nil
     connectionState = .scanning
     centralManager.scanForPeripherals(withServices: nil, options: [CBCentralManagerScanOptionAllowDuplicatesKey: false])
+    scanTimeoutTask?.cancel()
     scanTimeoutTask = Task { [weak self] in
       try? await Task.sleep(for: .seconds(10))
-      guard !Task.isCancelled, self?.connectionState == .scanning else { return }
-      self?.centralManager.stopScan()
-      self?.fail("No compatible trainer was found. Try scanning again.")
+      guard !Task.isCancelled, let self, self.connectionState == .scanning else { return }
+      self.centralManager.stopScan()
+      if self.discoveredTrainers.isEmpty {
+        self.fail("No compatible trainer was found. Try scanning again.")
+      } else {
+        self.connectionState = .idle
+      }
     }
   }
 
   func stopScan() {
     scanTimeoutTask?.cancel()
     centralManager.stopScan()
+    clearDiscoveries()
     if connectionState == .scanning { connectionState = .idle }
   }
 
+  func connect(to trainer: DiscoveredTrainer) {
+    guard centralManager.state == .poweredOn, let peripheral = discoveredPeripherals[trainer.id] else { return }
+    hasBeenReady = false
+    hasUnconfirmedPauseOrStop = false
+    reconnectAttempts = 0
+    connectionState = .connecting
+    connect(peripheral: peripheral, name: trainer.name)
+  }
+
   func reconnect() {
-    guard centralManager.state == .poweredOn else { return }
-    if let id = intendedPeripheralID,
-       let peripheral = centralManager.retrievePeripherals(withIdentifiers: [id]).first {
-      connectionState = .reconnecting
-      connect(peripheral: peripheral, discoveredName: peripheral.name)
-    } else {
-      startScan()
+    reconnectAttempts = 0
+    attemptReconnect()
+  }
+
+  /// Called when the app returns to the foreground. Leaves attempts in progress alone, and never
+  /// reconnects a trainer the rider disconnected.
+  func reconnectIfNeeded() {
+    guard hasBeenReady, intendedPeripheralID != nil,
+          [.idle, .disconnected, .error].contains(connectionState) else { return }
+    reconnect()
+  }
+
+  private func attemptReconnect() {
+    guard centralManager.state == .poweredOn, let id = intendedPeripheralID else { return }
+    guard let peripheral = centralManager.retrievePeripherals(withIdentifiers: [id]).first else {
+      fail("The trainer could not be found.")
+      return
     }
+    connectionState = hasBeenReady ? .reconnecting : .connecting
+    connect(peripheral: peripheral, name: connectedName)
   }
 
   func disconnect() {
     intendedPeripheralID = nil
+    hasBeenReady = false
+    hasUnconfirmedPauseOrStop = false
+    errorMessage = nil
     stopScan()
     if let peripheral = connectedPeripheral { centralManager.cancelPeripheralConnection(peripheral) }
     cleanupConnection(keepIdentity: false)
     connectionState = .disconnected
   }
 
-  func startOrResumeWorkout() { workoutControlState = .running; queue.enqueue(opcode: 0x07) }
-  func pauseWorkout() { workoutControlState = .paused; queue.enqueue(opcode: 0x08, parameters: [0x02]) }
-  func stopWorkout() { workoutControlState = .stopped; desiredTargetWatts = nil; queue.enqueue(opcode: 0x08, parameters: [0x01]) }
+  // Commands are sent only while the trainer is ready. Otherwise the intent is kept and applied by
+  // controlAcquired(), so a command can never sit in the queue ahead of the request for control.
+
+  func startOrResumeWorkout() {
+    workoutControlState = .running
+    hasUnconfirmedPauseOrStop = false
+    commandWarning = nil
+    if isReady { queue.enqueue(opcode: 0x07) }
+  }
+
+  func pauseWorkout() {
+    workoutControlState = .paused
+    sendPauseOrStop()
+  }
+
+  func stopWorkout() {
+    workoutControlState = .stopped
+    desiredTargetWatts = nil
+    commandWarning = nil
+    sendPauseOrStop()
+  }
+
+  private func sendPauseOrStop() {
+    hasUnconfirmedPauseOrStop = true
+    if isReady { queue.enqueue(opcode: 0x08, parameters: [pauseOrStopParameter]) }
+  }
+
+  private var pauseOrStopParameter: UInt8 { workoutControlState == .paused ? 0x02 : 0x01 }
 
   func setTargetWatts(_ watts: Int) {
     let watts = min(max(watts, 0), WorkoutTemplate.maximumTargetWatts)
     desiredTargetWatts = watts
-    enqueueTarget(watts)
+    if isReady { enqueueTarget(watts) }
+  }
+
+  private func controlAcquired() {
+    deadlineTask?.cancel()
+    connectionState = .ready
+    errorMessage = nil
+    reconnectAttempts = 0
+    hasBeenReady = true
+    if workoutControlState == .running {
+      queue.enqueue(opcode: 0x07)
+      if let desiredTargetWatts { enqueueTarget(desiredTargetWatts) }
+    } else if hasUnconfirmedPauseOrStop {
+      sendPauseOrStop()
+    }
+  }
+
+  private func handleAcceptance(of command: FTMSControlQueue.Command) {
+    if command.isTarget { commandWarning = nil }
+    // Only these prove the trainer is following the ride again; start can succeed while targets are still refused.
+    if command.isTarget || command.opcode == 0x08 { controlRecoveries = 0 }
+    confirmPauseOrStop(command)
+  }
+
+  private func confirmPauseOrStop(_ command: FTMSControlQueue.Command) {
+    if command.payload == Data([0x08, pauseOrStopParameter]) { hasUnconfirmedPauseOrStop = false }
+  }
+
+  private func handleRejection(of command: FTMSControlQueue.Command, result: UInt8) {
+    // 0x05 is "control not permitted": ask for control again, then controlAcquired() resends the current intent.
+    if result == 0x05 {
+      queue.reset()
+      guard controlRecoveries < 3 else {
+        fail("The trainer is not accepting control. Another app or device may be using it.")
+        return
+      }
+      controlRecoveries += 1
+      queue.enqueue(opcode: 0x00)
+      return
+    }
+    confirmPauseOrStop(command)
+    if command.isTarget, command.payload.count >= 3 {
+      let watts = Int(command.payload[1]) | Int(command.payload[2]) << 8
+      commandWarning = "The trainer did not accept \(watts) watts. It may be outside the trainer's range."
+    } else {
+      commandWarning = "The trainer did not accept the last command."
+    }
   }
 
   private func enqueueTarget(_ watts: Int) {
@@ -221,19 +368,67 @@ final class TrainerManager: NSObject, ObservableObject, TrainerControlling {
     peripheral.readValue(for: characteristic)
   }
 
-  private func connect(peripheral: CBPeripheral, discoveredName: String?) {
+  private func connect(peripheral: CBPeripheral, name: String?) {
     scanTimeoutTask?.cancel()
     centralManager.stopScan()
-    connectionState = connectionState == .reconnecting ? .reconnecting : .connecting
+    clearDiscoveries()
+    queue.reset()
+    controlRecoveries = 0
+    errorMessage = nil
     connectedPeripheral = peripheral
     intendedPeripheralID = peripheral.identifier
-    connectedName = peripheral.name ?? discoveredName
+    connectedName = name ?? peripheral.name
     peripheral.delegate = self
+    if peripheral.state == .connected {
+      discover(peripheral)
+      return
+    }
+    // A reconnect may wait as long as it takes for the trainer to come back; a first connection may not.
+    if connectionState == .connecting { startDeadline() }
     centralManager.connect(peripheral, options: nil)
+  }
+
+  private func discover(_ peripheral: CBPeripheral) {
+    connectionState = .discovering
+    startDeadline()
+    peripheral.discoverServices([ftmsServiceUUID])
+  }
+
+  private func startDeadline() {
+    deadlineTask?.cancel()
+    deadlineTask = Task { [weak self] in
+      try? await Task.sleep(for: .seconds(15))
+      guard !Task.isCancelled, let self,
+            [.connecting, .discovering, .acquiringControl].contains(self.connectionState) else { return }
+      self.abandonAttempt("Could not connect to \(self.connectedName ?? "the trainer"). Make sure it is on and not in use by another app.")
+    }
+  }
+
+  /// Ends an attempt that cannot finish. A trainer that worked before gets a fresh connection through didDisconnect.
+  private func abandonAttempt(_ message: String) {
+    let peripheral = connectedPeripheral
+    if hasBeenReady, let peripheral, peripheral.state == .connected {
+      queue.reset()
+      deadlineTask?.cancel()
+      connectionState = .reconnecting
+      centralManager.cancelPeripheralConnection(peripheral)
+      return
+    }
+    cleanupConnection()
+    if let peripheral { centralManager.cancelPeripheralConnection(peripheral) }
+    fail(message)
+  }
+
+  private func isCurrent(_ peripheral: CBPeripheral) -> Bool { connectedPeripheral?.identifier == peripheral.identifier }
+
+  private func clearDiscoveries() {
+    discoveredTrainers = []
+    discoveredPeripherals = [:]
   }
 
   private func write(_ data: Data) {
     guard let peripheral = connectedPeripheral, let characteristic = controlPointCharacteristic else {
+      queue.reset()
       fail("Trainer control point is unavailable.")
       return
     }
@@ -260,6 +455,7 @@ final class TrainerManager: NSObject, ObservableObject, TrainerControlling {
 
   private func cleanupConnection(keepIdentity: Bool = true) {
     queue.reset()
+    deadlineTask?.cancel()
     controlPointCharacteristic = nil
     indoorBikeDataCharacteristic = nil
     connectedPeripheral = nil
@@ -281,77 +477,87 @@ final class TrainerManager: NSObject, ObservableObject, TrainerControlling {
     }
   }
 
-  private func shouldConnect(to peripheral: CBPeripheral, advertisementData: [String: Any]) -> (Bool, String?) {
+  private func addIfTrainer(_ peripheral: CBPeripheral, advertisementData: [String: Any]) {
     let advertisedName = advertisementData[CBAdvertisementDataLocalNameKey] as? String
-    let name = "\(peripheral.name ?? "") \(advertisedName ?? "")".lowercased()
+    let searchable = "\(peripheral.name ?? "") \(advertisedName ?? "")".lowercased()
     let services = advertisementData[CBAdvertisementDataServiceUUIDsKey] as? [CBUUID] ?? []
-    return (targetNameNeedles.contains(where: name.contains) || services.contains(ftmsServiceUUID), advertisedName ?? peripheral.name)
+    // Names are a fallback for trainers that do not advertise FTMS; the rider still makes the choice.
+    guard services.contains(ftmsServiceUUID) || targetNameNeedles.contains(where: searchable.contains) else { return }
+    let trainer = DiscoveredTrainer(id: peripheral.identifier, name: advertisedName ?? peripheral.name ?? "Unnamed trainer")
+    discoveredPeripherals[trainer.id] = peripheral
+    if let index = discoveredTrainers.firstIndex(where: { $0.id == trainer.id }) { discoveredTrainers[index] = trainer }
+    else { discoveredTrainers.append(trainer) }
   }
 
   private func retryConnection() {
     guard intendedPeripheralID != nil, reconnectAttempts < 3 else { fail("Trainer disconnected. Reconnect when it is available."); return }
     reconnectAttempts += 1
-    reconnect()
+    attemptReconnect()
   }
 }
 
 extension TrainerManager: CBCentralManagerDelegate {
   nonisolated func centralManagerDidUpdateState(_ central: CBCentralManager) { Task { @MainActor in
     if central.state == .poweredOn {
-      if intendedPeripheralID != nil { reconnect() }
+      if intendedPeripheralID != nil { reconnect() } // Bluetooth came back on.
       else if [.poweredOff, .unauthorized, .unsupported].contains(connectionState) { connectionState = .idle }
-    } else { cleanupConnection(); connectionState = state(for: central.state) }
+    } else { cleanupConnection(); clearDiscoveries(); connectionState = state(for: central.state) }
   } }
 
   nonisolated func centralManager(_ central: CBCentralManager, didDiscover peripheral: CBPeripheral, advertisementData: [String: Any], rssi: NSNumber) { Task { @MainActor in
-    let match = shouldConnect(to: peripheral, advertisementData: advertisementData)
-    if match.0 { connect(peripheral: peripheral, discoveredName: match.1) }
+    guard connectionState == .scanning else { return }
+    addIfTrainer(peripheral, advertisementData: advertisementData)
   } }
 
   nonisolated func centralManager(_ central: CBCentralManager, didConnect peripheral: CBPeripheral) { Task { @MainActor in
-    connectionState = .discovering
-    peripheral.discoverServices([ftmsServiceUUID])
+    guard isCurrent(peripheral) else { return }
+    discover(peripheral)
   } }
 
   nonisolated func centralManager(_ central: CBCentralManager, didFailToConnect peripheral: CBPeripheral, error: Error?) { Task { @MainActor in
+    guard isCurrent(peripheral) else { return }
     cleanupConnection(); connectionState = .disconnected; retryConnection()
   } }
 
   nonisolated func centralManager(_ central: CBCentralManager, didDisconnectPeripheral peripheral: CBPeripheral, timestamp: CFAbsoluteTime, isReconnecting: Bool, error: Error?) { Task { @MainActor in
-    let shouldReconnect = intendedPeripheralID != nil
-    cleanupConnection(); connectionState = .disconnected
-    if shouldReconnect { retryConnection() }
+    // Ignore a connection this app already gave up or replaced.
+    guard isCurrent(peripheral) else { return }
+    cleanupConnection(); connectionState = .disconnected; retryConnection()
   } }
 }
 
 extension TrainerManager: CBPeripheralDelegate {
   nonisolated func peripheral(_ peripheral: CBPeripheral, didDiscoverServices error: Error?) { Task { @MainActor in
-    guard error == nil, let service = peripheral.services?.first(where: { $0.uuid == ftmsServiceUUID }) else { fail("The trainer does not expose FTMS."); return }
+    guard isCurrent(peripheral) else { return }
+    guard error == nil, let service = peripheral.services?.first(where: { $0.uuid == ftmsServiceUUID }) else { abandonAttempt("This device does not support trainer control (FTMS)."); return }
     peripheral.discoverCharacteristics([fitnessMachineControlPointUUID, indoorBikeDataUUID], for: service)
   } }
 
   nonisolated func peripheral(_ peripheral: CBPeripheral, didDiscoverCharacteristicsFor service: CBService, error: Error?) { Task { @MainActor in
+    guard isCurrent(peripheral) else { return }
     guard error == nil, let characteristics = service.characteristics,
           let control = characteristics.first(where: { $0.uuid == fitnessMachineControlPointUUID }),
-          let data = characteristics.first(where: { $0.uuid == indoorBikeDataUUID }) else { fail("Required FTMS characteristics are missing."); return }
+          let data = characteristics.first(where: { $0.uuid == indoorBikeDataUUID }) else { abandonAttempt("This device does not support trainer control (FTMS)."); return }
     controlPointCharacteristic = control
     indoorBikeDataCharacteristic = data
     peripheral.setNotifyValue(true, for: data)
-    peripheral.setNotifyValue(true, for: control)
     connectionState = .acquiringControl
+    // Already subscribed when reconnecting over a live link, so no notification callback is coming.
+    if control.isNotifying { queue.enqueue(opcode: 0x00) } else { peripheral.setNotifyValue(true, for: control) }
   } }
 
   nonisolated func peripheral(_ peripheral: CBPeripheral, didUpdateNotificationStateFor characteristic: CBCharacteristic, error: Error?) { Task { @MainActor in
-    guard error == nil else { fail("Could not enable trainer notifications."); return }
-    if characteristic.uuid == fitnessMachineControlPointUUID, characteristic.isNotifying { queue.enqueue(opcode: 0x00) }
+    guard isCurrent(peripheral) else { return }
+    guard error == nil else { abandonAttempt("Could not enable trainer notifications."); return }
+    if characteristic.uuid == fitnessMachineControlPointUUID, characteristic.isNotifying, connectionState == .acquiringControl { queue.enqueue(opcode: 0x00) }
   } }
 
   nonisolated func peripheral(_ peripheral: CBPeripheral, didWriteValueFor characteristic: CBCharacteristic, error: Error?) { Task { @MainActor in
-    if characteristic.uuid == fitnessMachineControlPointUUID { queue.didWrite(error: error) }
+    if isCurrent(peripheral), characteristic.uuid == fitnessMachineControlPointUUID { queue.didWrite(error: error) }
   } }
 
   nonisolated func peripheral(_ peripheral: CBPeripheral, didUpdateValueFor characteristic: CBCharacteristic, error: Error?) { Task { @MainActor in
-    guard error == nil, let data = characteristic.value else { return }
+    guard isCurrent(peripheral), error == nil, let data = characteristic.value else { return }
     if characteristic.uuid == indoorBikeDataUUID, let measurement = IndoorBikeMeasurement.parse(data) { publish(measurement) }
     if characteristic.uuid == fitnessMachineControlPointUUID { queue.handleResponse(data) }
   } }

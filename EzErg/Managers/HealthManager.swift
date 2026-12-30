@@ -22,6 +22,10 @@ final class HealthManager: NSObject, ObservableObject {
   private var monitoringGeneration = 0
   private var isMonitoringWanted = false
   private let freshnessInterval: TimeInterval = 8
+  private var rideStartedAt: Date?
+  private var rideStoppedAt: Date?
+  /// Waiting for WatchConnectivity to activate.
+  private var hasUnsentRideState = false
 
   override init() {
     super.init()
@@ -66,7 +70,9 @@ final class HealthManager: NSObject, ObservableObject {
         manager.fetchLatestHeartRate(generation: manager.monitoringGeneration)
       }
     }
-    sendWatchCommand("start")
+    rideStartedAt = Date()
+    sendRideState()
+    launchWatchApp()
   }
 
   func stopMonitoring() {
@@ -74,16 +80,51 @@ final class HealthManager: NSObject, ObservableObject {
     monitoringGeneration += 1
     timer?.invalidate()
     timer = nil
-    sendWatchCommand("stop")
+    rideStoppedAt = Date()
+    sendRideState()
     currentHeartRate = nil
     heartRateDate = nil
     sourceLabel = "No live heart rate"
   }
 
-  private func sendWatchCommand(_ command: String) {
+  /// Opens the Watch app, which starts its workout from the configuration. Heart rate is optional, so failure is ignored.
+  private func launchWatchApp() {
+    let configuration = HKWorkoutConfiguration()
+    configuration.activityType = .cycling
+    configuration.locationType = .indoor
+    healthStore.startWatchApp(with: configuration) { [weak self] _, _ in
+      // The ride may have ended while the Watch app was opening.
+      guard let manager = self else { return }
+      Task { @MainActor in
+        guard !manager.isMonitoringWanted else { return }
+        manager.rideStoppedAt = Date()
+        manager.sendRideState()
+      }
+    }
+  }
+
+  private func sendRideState() {
+    guard WCSession.isSupported() else { return }
+    hasUnsentRideState = true
+    deliverRideState()
+  }
+
+  /// Sends when the latest ride started and when the last one stopped. The system keeps only the newest application
+  /// context for a Watch that is out of range, so each one carries both dates and a new ride cannot hide a missed stop.
+  /// The message is the same state, sooner, when the Watch is reachable now.
+  private func deliverRideState() {
     let session = WCSession.default
-    guard session.activationState == .activated, session.isReachable else { return }
-    session.sendMessage(["workout": command], replyHandler: nil)
+    guard hasUnsentRideState, session.activationState == .activated else { return }
+    hasUnsentRideState = false
+    guard session.isPaired, session.isWatchAppInstalled else { return }
+    var state: [String: Any] = [:]
+    if let rideStartedAt { state["startedAt"] = rideStartedAt.timeIntervalSince1970 }
+    // The previous context covers a stop sent before this launch of the app.
+    if let stoppedAt = rideStoppedAt?.timeIntervalSince1970 ?? session.applicationContext["stoppedAt"] as? TimeInterval {
+      state["stoppedAt"] = stoppedAt
+    }
+    try? session.updateApplicationContext(state)
+    if session.isReachable { session.sendMessage(state, replyHandler: nil) }
   }
 
   private func fetchLatestHeartRate(generation: Int) {
@@ -124,7 +165,9 @@ final class HealthManager: NSObject, ObservableObject {
 }
 
 extension HealthManager: WCSessionDelegate {
-  nonisolated func session(_ session: WCSession, activationDidCompleteWith activationState: WCSessionActivationState, error: Error?) {}
+  nonisolated func session(_ session: WCSession, activationDidCompleteWith activationState: WCSessionActivationState, error: Error?) {
+    Task { @MainActor [weak self] in self?.deliverRideState() }
+  }
   nonisolated func sessionDidBecomeInactive(_ session: WCSession) {}
   nonisolated func sessionDidDeactivate(_ session: WCSession) { session.activate() }
 
