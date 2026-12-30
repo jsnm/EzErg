@@ -3,6 +3,8 @@ import Foundation
 
 @MainActor
 final class WorkoutEngine: ObservableObject {
+  nonisolated deinit {} // See BUILD_SPEC.md, "Class deinitializers".
+
   enum State: Equatable { case idle, running, paused, completed, stopped }
   enum Event: Equatable { case countdown(Int), blockChanged(Int), completed }
 

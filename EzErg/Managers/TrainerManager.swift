@@ -39,6 +39,8 @@ struct IndoorBikeMeasurement: Equatable {
 
 @MainActor
 final class FTMSControlQueue {
+  nonisolated deinit {} // See BUILD_SPEC.md, "Class deinitializers".
+
   struct Command: Equatable {
     let opcode: UInt8
     let payload: Data
@@ -107,6 +109,8 @@ final class FTMSControlQueue {
 
 @MainActor
 final class TrainerManager: NSObject, ObservableObject, TrainerControlling {
+  nonisolated deinit {} // See BUILD_SPEC.md, "Class deinitializers".
+
   enum ConnectionState: String {
     case idle, scanning, connecting, discovering, acquiringControl, ready
     case reconnecting, disconnected, unsupported, poweredOff, unauthorized, error

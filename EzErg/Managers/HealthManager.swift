@@ -5,6 +5,8 @@ import WatchConnectivity
 
 @MainActor
 final class HealthManager: NSObject, ObservableObject {
+  nonisolated deinit {} // See BUILD_SPEC.md, "Class deinitializers".
+
   enum AuthorizationState: Equatable {
     case idle, requesting, requestCompleted, unavailable
     case requestFailed(String)

@@ -3,6 +3,8 @@ import WatchConnectivity
 
 @MainActor
 final class WatchWorkoutManager: NSObject, ObservableObject {
+  nonisolated deinit {} // See BUILD_SPEC.md, "Class deinitializers".
+
   @Published private(set) var isRunning = false
   private let store = HKHealthStore()
   private var workoutSession: HKWorkoutSession?

@@ -4,6 +4,8 @@ import Foundation
 /// Keeps the same snapshot across failed saves and duplicate end notifications.
 @MainActor
 final class SessionSaveState: ObservableObject {
+  nonisolated deinit {} // See BUILD_SPEC.md, "Class deinitializers".
+
   @Published private(set) var pendingSession: WorkoutSession?
   @Published private(set) var didSave = false
   @Published private(set) var errorMessage: String?

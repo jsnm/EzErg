@@ -6,6 +6,8 @@ import UIKit
 
 @MainActor
 final class WorkoutSessionCoordinator: ObservableObject {
+  nonisolated deinit {} // See BUILD_SPEC.md, "Class deinitializers".
+
   let engine: WorkoutEngine
   let healthManager: HealthManager
   let saveState = SessionSaveState()

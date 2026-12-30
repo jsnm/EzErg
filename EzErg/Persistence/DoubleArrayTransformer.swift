@@ -2,6 +2,8 @@ import Foundation
 
 @objc(DoubleArrayTransformer)
 final class DoubleArrayTransformer: ValueTransformer {
+  nonisolated deinit {} // See BUILD_SPEC.md, "Class deinitializers".
+
   static let name = NSValueTransformerName(rawValue: String(describing: DoubleArrayTransformer.self))
 
   static func register() {
